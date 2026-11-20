@@ -147,6 +147,12 @@ SUGGESTED_LIBRARY_MODELS: list[ModelChoice] = [
         provider="openai",
     ),
     ModelChoice(
+        name="gemini-4-neon",
+        description="Google Gemini 4 Neon next-generation multimodal model (Vision-capable)",
+        category="Cloud",
+        provider="gemini",
+    ),
+    ModelChoice(
         name="gemini-4-argon",
         description="Google Gemini 4 Argon next-generation multimodal model (Vision-capable)",
         category="Cloud",
@@ -315,6 +321,8 @@ def resolve_model_selection(
     # 4. Known cloud model naming
     if any(lower_cleaned.startswith(p) for p in ("gpt-", "o1-", "o3-")):
         return cleaned, "openai"
+    if "neon" in lower_cleaned and "gemini" not in lower_cleaned:
+        return "gemini-4-neon", "gemini"
     if "argon" in lower_cleaned and "gemini" not in lower_cleaned:
         return "gemini-4-argon", "gemini"
     if "gemini" in lower_cleaned:

@@ -22,6 +22,7 @@ def test_suggested_library_models_structure():
     assert "qwen2.5:32b" in names
     assert "deepseek-r1:32b" in names
     assert "gpt-4o-mini" in names
+    assert "gemini-4-neon" in names
     assert "gemini-4-argon" in names
     assert "gemini-3.8-flash" in names
     assert "gemini-2.5-flash" in names
@@ -102,6 +103,22 @@ def test_resolve_model_selection_by_name():
     name_gem_sp, prov_gem_sp = resolve_model_selection("gemini 3.8 flash", choices_with_gemini)
     assert name_gem_sp == "gemini-3.8-flash"
     assert prov_gem_sp == "gemini"
+
+    # Gemini 4 Neon
+    choices_with_neon = choices_with_gemini + [
+        ModelChoice(name="gemini-4-neon", description="Gemini 4 Neon", category="Cloud", provider="gemini"),
+    ]
+    name_neo, prov_neo = resolve_model_selection("gemini-4-neon", choices_with_neon)
+    assert name_neo == "gemini-4-neon"
+    assert prov_neo == "gemini"
+
+    name_neo_sp, prov_neo_sp = resolve_model_selection("gemini 4 neon", choices_with_neon)
+    assert name_neo_sp == "gemini-4-neon"
+    assert prov_neo_sp == "gemini"
+
+    name_neo_short, prov_neo_short = resolve_model_selection("neon", choices_with_neon)
+    assert name_neo_short == "gemini-4-neon"
+    assert prov_neo_short == "gemini"
 
     # Gemini 4 Argon
     choices_with_argon = choices_with_gemini + [
