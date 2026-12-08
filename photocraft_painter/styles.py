@@ -1,6 +1,6 @@
 """Artistic style definitions and aesthetic presets for PhotoCraft Painter.
 
-Provides overarching art styles (realistic, dreamlike, abstract, sketchy, cartoon, painterly, cubism, pencil)
+Provides overarching art styles (realistic, dreamlike, abstract, sketchy, cartoon, painterly, cubism, pencil, 3d)
 that govern prompt engineering, color palettes, brushstroke dynamics, and detail generation.
 """
 
@@ -74,6 +74,16 @@ class StylePreset:
                 r = int(graphite * factor)
                 g = int(graphite * factor)
                 b = int(min(255, graphite + 2) * factor)
+            elif self.id == "3d":
+                # Matte sculpted clay / ceramic figurine tones: shift toward warm neutral sculptor's clay
+                # while keeping an optional subtle muted polymer-clay tint when color is present
+                gray = int(0.299 * r + 0.587 * g + 0.114 * b)
+                clay_r = min(255, gray * 1.05 + 16)
+                clay_g = min(255, gray * 1.00 + 10)
+                clay_b = min(255, gray * 0.93 + 5)
+                r = int(min(255, (clay_r * 0.72 + r * 0.28)) * factor)
+                g = int(min(255, (clay_g * 0.72 + g * 0.28)) * factor)
+                b = int(min(255, (clay_b * 0.72 + b * 0.28)) * factor)
             else:
                 # Realistic & Painterly: standard luminance scaling
                 r = int(r * factor)
@@ -235,6 +245,31 @@ STYLE_PRESETS: dict[str, StylePreset] = {
         wash_hardness=0.55,
         wash_opacity=0.45,
         color_mood="Monochromatic graphite pencil (#2d3436, #4b5563, #718096), clean white animation paper, delicate cross-hatching, no paint",
+    ),
+    "3d": StylePreset(
+        id="3d",
+        name="3D",
+        description="3D sculpted clay figurine render: smooth volumetric studio lighting, soft ambient occlusion, matte clay material (color optional), grounded cast shadow",
+        ai_guidance=(
+            "ARTISTIC STYLE: 3D CLAY FIGURINE RENDER (SCULPTED 3D MAQUETTE)\n"
+            "- Focus on creating a convincing 3D rendering of the object/subject in the prompt so the finished piece looks like a tangible, hand-sculpted matte clay figurine (like a Blender/ZBrush clay maquette photographed on a clean studio sweep).\n"
+            "- COLOR IS OPTIONAL: By default, sculpt the figurine in classic uncolored matte sculptor's clay / warm ceramic putty tones (#f2ebe3 highlight, #d8cfc5 light clay, #bdb2a6 mid clay, #8c8176 core shadow, #4f4740 deep ambient occlusion). If the prompt explicitly requests colors (or subtle tinting helps distinguish parts), use muted, velvety matte polymer-clay colors — never garish flat 2D fills.\n"
+            "- STUDIO GROUNDING & CAST SHADOW: Isolate and center the 3D figurine against a clean neutral studio backdrop (#dcd8d2 or #e5e1db) with a soft, feathered elliptical contact shadow and cast shadow directly underneath the figurine so it physically sits in 3D space. Omit flat 2D scenery clutter.\n"
+            "- STRICTLY NO 2D BLACK INK OUTLINES OR CROSS-HATCHING: Do NOT draw heavy black cartoon outlines or scratchy 2D hatching lines. Define 3D silhouettes, rounded forms, and sculpted joints purely through smooth light-to-shadow value transitions and soft ambient occlusion creases.\n"
+            "- THREE-POINT 3D STUDIO LIGHTING & VOLUMETRIC MODELING:\n"
+            "  * Establish a soft diffused key light from the upper-left, illuminating upper/front sculpted planes with broad soft matte highlights (hardness 0.25-0.40, opacity 0.45-0.70).\n"
+            "  * Model every 3D volume (spheres, cylinders, rounded limbs, sculpted folds) with smooth curved core shadow bands wrapping organically around the form (hardness 0.25-0.45, opacity 0.40-0.65).\n"
+            "  * Tuck soft, dark ambient occlusion (AO) shadows into crevices, seams, joints, and contact points where clay parts meet.\n"
+            "  * Add subtle warm bounced fill light along shadow undersides and a delicate soft rim light along the back edge to separate the figurine from the studio sweep.\n"
+            "- TACTILE CLAY FORMS: Give edges gentle rounded bevels and plump sculpted volume with soft matte clay highlights (avoid harsh razor-sharp paper edges or hard glossy anime dots).\n"
+            "- BOUNDING CONTOURS FOR PAINT BUCKET: When enclosing a clay silhouette for paint.bucket, draw the bounding contour in the matching clay tone (NOT black) so no 2D black outline remains visible."
+        ),
+        wobble=0.12,
+        outline_hardness=0.42,
+        outline_size_scale=0.75,
+        wash_hardness=0.35,
+        wash_opacity=0.78,
+        color_mood="Matte sculptor's clay (#f2ebe3, #d8cfc5, #bdb2a6, #8c8176, #4f4740) or optional muted polymer clay tints, soft studio lighting, ambient occlusion",
     ),
 }
 

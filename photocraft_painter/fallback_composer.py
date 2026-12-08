@@ -893,6 +893,8 @@ def plan_painterly_rubber_duck(
         bg = "#111822"
     elif style_preset.id == "cubism":
         bg = "#1c1917"
+    elif style_preset.id == "3d":
+        bg = "#dcd8d2"
 
     return {
         "title": format_document_title("Painterly Rubber Duck", style=style, detail_level=detail, model=model),
@@ -1188,6 +1190,8 @@ def plan_painterly_sunset(
         bg = "#0f141c"
     elif style_preset.id == "cubism":
         bg = "#1c1917"
+    elif style_preset.id == "3d":
+        bg = "#dcd8d2"
 
     return {
         "title": format_document_title("Mountain Sunset at Dusk", style=style, detail_level=detail, model=model),
@@ -1799,6 +1803,8 @@ def plan_painterly_racecar(
         bg = "#161b22"
     elif style_preset.id == "cubism":
         bg = "#1c1917"
+    elif style_preset.id == "3d":
+        bg = "#dcd8d2"
 
     return {
         "title": format_document_title("Painterly Racecar", style=style, detail_level=detail, model=model),
@@ -1847,6 +1853,7 @@ def plan_painterly_pikachu(
         "#111822" if style_preset.id == "abstract" else
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
+        "#dcd8d2" if style_preset.id == "3d" else
         "#f9fafb"
     )
 
@@ -2751,6 +2758,411 @@ def plan_cubist_dynamic_artwork(
     }
 
 
+def plan_3d_clay_dynamic_artwork(
+    prompt: str,
+    width: int = 800,
+    height: int = 800,
+    detail_level: int = 5,
+    style: str = "3d",
+    model: str = "built-in",
+) -> dict[str, Any]:
+    """Generate drawing steps recreating a 3D sculpted matte clay figurine render on a studio sweep.
+
+    Focuses on the prompt's object rendered as a tangible hand-sculpted clay maquette with
+    optional muted polymer-clay color tinting, soft three-point studio lighting, volumetric
+    core shadows, crevice ambient occlusion, and a grounded studio cast shadow (no black 2D ink).
+    """
+    style_preset = get_style(style)
+    detail = max(1, min(detail_level, 25))
+    scale = min(width, height) / 800.0
+
+    def s(val: float) -> float:
+        return round(val * scale, 1)
+
+    steps: list[dict[str, Any]] = []
+
+    # Optional muted polymer-clay tint if user mentions a color; default to warm uncolored sculptor's clay
+    lowered = prompt.lower()
+    optional_color_map = {
+        "red": "#c85a53",
+        "crimson": "#b94a48",
+        "blue": "#5c85b0",
+        "navy": "#486380",
+        "green": "#6b9c78",
+        "emerald": "#5c8c6c",
+        "yellow": "#d9b95b",
+        "gold": "#cfa952",
+        "orange": "#d48555",
+        "terracotta": "#c47451",
+        "purple": "#8d72a6",
+        "violet": "#82689c",
+        "pink": "#d694a3",
+        "brown": "#967259",
+    }
+    requested_hex = None
+    for kw, hx in optional_color_map.items():
+        if re.search(rf"\b{kw}\b", lowered):
+            requested_hex = hx
+            break
+
+    studio_bg = "#dcd8d2"
+    studio_floor = "#cbc5bd"
+    studio_halo = "#ebe6df"
+    cast_shadow_soft = "#a9a198"
+    ao_contact = "#4f4740"
+
+    if requested_hex:
+        clay_mid = style_preset.adjust_color(requested_hex, 1.0) or "#cfc6bc"
+        clay_light = style_preset.adjust_color(requested_hex, 1.15) or "#e4dcd3"
+        clay_core = style_preset.adjust_color(requested_hex, 0.76) or "#9c9186"
+        clay_ao = style_preset.adjust_color(requested_hex, 0.52) or "#5c534a"
+        clay_bounce = style_preset.adjust_color(requested_hex, 0.94) or "#c4bab0"
+    else:
+        clay_mid = "#cfc6bc"
+        clay_light = "#e5ddd4"
+        clay_core = "#9c9186"
+        clay_ao = "#5c534a"
+        clay_bounce = "#c4bab0"
+
+    clay_key_hi = "#f5efe8"
+    clay_rim = "#f8f4ef"
+    plinth_top = "#c5bcb2"
+    plinth_side = "#a3988e"
+
+    # 1. Studio Sweep & Backdrop
+    steps.append({"cmd": "layer.new.layer", "params": {"name": f"1. Studio Sweep: {prompt.title()}"}})
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Studio Sweep: Upper Backdrop",
+            "points": stroke_line(0, s(220), width, s(220), steps=14),
+            "size": s(460.0),
+            "color": studio_bg,
+            "hardness": 0.35,
+            "opacity": 1.0,
+        },
+    })
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Studio Sweep: Ground Table Plane",
+            "points": stroke_line(0, s(660), width, s(660), steps=14),
+            "size": s(310.0),
+            "color": studio_floor,
+            "hardness": 0.25,
+            "opacity": 0.92,
+        },
+    })
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Studio Sweep: Soft Center Light Halo",
+            "points": stroke_arc(s(385), s(360), s(130), s(110), 0, 360, steps=22),
+            "size": s(140.0),
+            "color": studio_halo,
+            "hardness": 0.20,
+            "opacity": 0.55,
+        },
+    })
+
+    # 2. Ground Contact & Cast Shadow
+    steps.append({"cmd": "layer.new.layer", "params": {"name": "2. Ground Contact & Cast Shadow"}})
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Cast Shadow: Soft Studio Floor Spread",
+            "points": stroke_line(s(265), s(648), s(585), s(658), steps=18),
+            "size": s(64.0),
+            "color": cast_shadow_soft,
+            "hardness": 0.20,
+            "opacity": 0.65,
+        },
+    })
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Ambient Occlusion: Base Contact Shadow",
+            "points": stroke_line(s(300), s(640), s(505), s(644), steps=16),
+            "size": s(24.0),
+            "color": ao_contact,
+            "hardness": 0.28,
+            "opacity": 0.62,
+        },
+    })
+
+    # 3. Sculpted Clay Figurine Base (Plinth + Torso + Head/Crown)
+    steps.append({"cmd": "layer.new.layer", "params": {"name": f"3. Sculpted Clay Base: {prompt.title()}"}})
+    # Clay plinth / base disc
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Clay Plinth Base (Enclosed)",
+            "points": stroke_enclosed_oval(s(400), s(612), s(128), s(34), steps=28),
+            "size": 4.2,
+            "color": plinth_side,
+            "hardness": 0.9,
+            "opacity": 1.0,
+        },
+    })
+    steps.append({
+        "cmd": "paint.bucket",
+        "params": {
+            "name": "Clay Plinth Base Fill",
+            "x": int(round(s(400))),
+            "y": int(round(s(612))),
+            "color": plinth_top,
+            "sampleAllLayers": True,
+        },
+    })
+
+    # Main sculpted clay figurine body mass (organic rounded sculpture)
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Clay Figurine: Lower Mass (Enclosed)",
+            "points": stroke_enclosed_oval(s(400), s(470), s(112), s(134), steps=32),
+            "size": 4.5,
+            "color": clay_mid,
+            "hardness": 0.9,
+            "opacity": 1.0,
+        },
+    })
+    steps.append({
+        "cmd": "paint.bucket",
+        "params": {
+            "name": "Clay Figurine: Lower Mass Fill",
+            "x": int(round(s(400))),
+            "y": int(round(s(470))),
+            "color": clay_mid,
+            "sampleAllLayers": True,
+        },
+    })
+
+    # Upper sculpted clay head/dome mass
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Clay Figurine: Upper Dome (Enclosed)",
+            "points": stroke_enclosed_oval(s(400), s(288), s(84), s(80), steps=28),
+            "size": 4.2,
+            "color": clay_mid,
+            "hardness": 0.9,
+            "opacity": 1.0,
+        },
+    })
+    steps.append({
+        "cmd": "paint.bucket",
+        "params": {
+            "name": "Clay Figurine: Upper Dome Fill",
+            "x": int(round(s(400))),
+            "y": int(round(s(288))),
+            "color": clay_mid,
+            "sampleAllLayers": True,
+        },
+    })
+
+    # 4. Volumetric Core Shadows & Ambient Occlusion
+    steps.append({"cmd": "layer.new.layer", "params": {"name": "4. 3D Core Shadows & Ambient Occlusion"}})
+    # Soft curved core shadow wrapping right & lower curve of body
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "3D Volume: Body Core Shadow Arc",
+            "points": stroke_arc(s(404), s(476), s(94), s(114), -25, 118, steps=24),
+            "size": s(42.0),
+            "color": clay_core,
+            "hardness": 0.28,
+            "opacity": 0.58,
+        },
+    })
+    # Soft curved core shadow wrapping right & lower curve of head
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "3D Volume: Upper Dome Core Shadow",
+            "points": stroke_arc(s(404), s(292), s(68), s(64), -20, 125, steps=22),
+            "size": s(32.0),
+            "color": clay_core,
+            "hardness": 0.28,
+            "opacity": 0.56,
+        },
+    })
+    # Plinth side shadow wrap
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "3D Volume: Plinth Right Shadow",
+            "points": stroke_arc(s(402), s(614), s(118), s(28), -10, 115, steps=20),
+            "size": s(22.0),
+            "color": plinth_side,
+            "hardness": 0.32,
+            "opacity": 0.65,
+        },
+    })
+    # Crevice ambient occlusion at neck joint and plinth base seam
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Ambient Occlusion: Neck Crease",
+            "points": stroke_arc(s(400), s(352), s(64), s(18), 15, 165, steps=18),
+            "size": s(14.0),
+            "color": clay_ao,
+            "hardness": 0.30,
+            "opacity": 0.52,
+        },
+    })
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Ambient Occlusion: Figurine Base Seam",
+            "points": stroke_arc(s(400), s(592), s(88), s(16), 10, 170, steps=18),
+            "size": s(14.0),
+            "color": clay_ao,
+            "hardness": 0.30,
+            "opacity": 0.55,
+        },
+    })
+
+    # 5. Tactile Clay Sculpting & Beveled Details
+    steps.append({"cmd": "layer.new.layer", "params": {"name": "5. Tactile Clay Details & Sculpted Forms"}})
+    # Rounded sculpted side clay appendages (plump arms/ears/handles)
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Clay Detail: Left Sculpted Form",
+            "points": stroke_bezier((s(318), s(405)), (s(265), s(442)), (s(270), s(505)), (s(312), s(532))),
+            "size": s(34.0),
+            "color": clay_light,
+            "hardness": 0.42,
+            "opacity": 0.92,
+        },
+    })
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Clay Detail: Right Sculpted Form",
+            "points": stroke_bezier((s(482), s(405)), (s(535), s(442)), (s(530), s(505)), (s(488), s(532))),
+            "size": s(34.0),
+            "color": clay_core,
+            "hardness": 0.42,
+            "opacity": 0.90,
+        },
+    })
+    # Soft sculpted clay face/front relief dimples (no harsh black 2D lines)
+    if detail >= 2:
+        steps.append({
+            "cmd": "paint.stroke",
+            "params": {
+                "name": "Clay Relief: Left Sculpted Dimple",
+                "points": stroke_arc(s(372), s(282), s(9), s(9), 0, 360, steps=12),
+                "size": s(8.0),
+                "color": clay_ao,
+                "hardness": 0.38,
+                "opacity": 0.58,
+            },
+        })
+        steps.append({
+            "cmd": "paint.stroke",
+            "params": {
+                "name": "Clay Relief: Right Sculpted Dimple",
+                "points": stroke_arc(s(426), s(282), s(9), s(9), 0, 360, steps=12),
+                "size": s(8.0),
+                "color": clay_ao,
+                "hardness": 0.38,
+                "opacity": 0.58,
+            },
+        })
+        steps.append({
+            "cmd": "paint.stroke",
+            "params": {
+                "name": "Clay Relief: Sculpted Center Ridge",
+                "points": stroke_bezier((s(398), s(278)), (s(396), s(296)), (s(396), s(306)), (s(402), s(312))),
+                "size": s(10.0),
+                "color": clay_light,
+                "hardness": 0.35,
+                "opacity": 0.65,
+            },
+        })
+
+    # Additional volumetric tonal passes scaled by detail level
+    extra_passes = max(2, detail // 2)
+    for idx in range(extra_passes):
+        frac = (idx + 1) / (extra_passes + 1)
+        steps.append({
+            "cmd": "paint.stroke",
+            "params": {
+                "name": f"Clay Shading: Volumetric Blend Pass {idx + 1}",
+                "points": stroke_arc(s(398 + idx * 2), s(468 + idx * 2), s(80 + frac * 18), s(96 + frac * 16), -15, 110, steps=18),
+                "size": s(26.0),
+                "color": clay_core if idx % 2 == 0 else clay_ao,
+                "hardness": 0.25,
+                "opacity": 0.26,
+            },
+        })
+
+    # 6. Three-Point Studio Key, Bounce & Rim Lighting
+    steps.append({"cmd": "layer.new.layer", "params": {"name": "6. Three-Point Studio Lighting"}})
+    # Soft matte key light on upper-left of head dome
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Studio Key Light: Upper Dome Highlight",
+            "points": stroke_arc(s(382), s(266), s(44), s(38), 185, 290, steps=18),
+            "size": s(36.0),
+            "color": clay_key_hi,
+            "hardness": 0.24,
+            "opacity": 0.68,
+        },
+    })
+    # Soft matte key light on upper-left of body mass
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Studio Key Light: Body Shoulder Highlight",
+            "points": stroke_arc(s(374), s(435), s(66), s(78), 180, 275, steps=20),
+            "size": s(42.0),
+            "color": clay_key_hi,
+            "hardness": 0.24,
+            "opacity": 0.62,
+        },
+    })
+    # Warm reflected bounce fill light on lower-right shadow underside
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Studio Bounce Fill: Lower Underside Glow",
+            "points": stroke_arc(s(408), s(492), s(92), s(106), 35, 105, steps=16),
+            "size": s(18.0),
+            "color": clay_bounce,
+            "hardness": 0.28,
+            "opacity": 0.48,
+        },
+    })
+    # Delicate rim light separating trailing silhouette from studio backdrop
+    steps.append({
+        "cmd": "paint.stroke",
+        "params": {
+            "name": "Studio Rim Light: Back Silhouette Edge",
+            "points": stroke_arc(s(402), s(288), s(80), s(76), -55, 20, steps=16),
+            "size": s(8.0),
+            "color": clay_rim,
+            "hardness": 0.30,
+            "opacity": 0.55,
+        },
+    })
+
+    return {
+        "title": format_document_title(prompt.title(), style=style, detail_level=detail, model=model),
+        "width": width,
+        "height": height,
+        "background": studio_bg,
+        "detail_level": detail,
+        "style": style_preset.id,
+        "model": model.strip().replace(":", "-").replace("/", "-"),
+        "steps": steps,
+    }
+
+
 def plan_dynamic_artwork(
     prompt: str,
     width: int = 800,
@@ -2767,6 +3179,8 @@ def plan_dynamic_artwork(
     style_preset = get_style(style)
     if style_preset.id == "cubism":
         return plan_cubist_dynamic_artwork(prompt, width, height, detail_level=detail_level, style=style, model=model)
+    if style_preset.id == "3d":
+        return plan_3d_clay_dynamic_artwork(prompt, width, height, detail_level=detail_level, style=style, model=model)
     detail = max(1, min(detail_level, 25))
     scale = min(width, height) / 800.0
 
@@ -4084,6 +4498,25 @@ def plan_painterly_portrait(
     elif style_preset.id == "cartoon":
         bg_color = "#ffffff"
         sky_wash = "#aed6f1"
+    elif style_preset.id == "3d":
+        bg_color = "#dcd8d2"
+        sky_wash = "#d1cbc3"
+        sky_breeze = "#e5e0d8"
+        skin_base = "#cfc6bc"
+        skin_fill = "#d8cfc5"
+        skin_contour = "#8c8176"
+        skin_shadow = "#7a7066"
+        cheek_blush = "#c4bab0"
+        lip_rose_upper = "#9c9186"
+        lip_rose_lower = "#b5aba0"
+        lip_parting = "#5c534a"
+        hair_base = "#bdb2a6"
+        hair_wave = "#a89d91"
+        hair_dark = "#6e645b"
+        hair_gold = "#e5ddd4"
+        hair_specular = "#f5efe8"
+        eye_iris = "#7a7066"
+        eyebrow_col = "#6e645b"
     else:
         bg_color = "#96b5c6"
 
@@ -5065,6 +5498,14 @@ def plan_painterly_geometric_shape(
         shade_color = "#3d322a"
         guide_color = "#7d6b55"
         highlight_color = "#fefae0"
+    elif style_preset.id == "3d":
+        bg_color = "#dcd8d2"
+        base_clay = style_preset.adjust_color(target_color, 1.0) if target_color else "#cfc6bc"
+        fill_color = base_clay or "#cfc6bc"
+        ink_color = style_preset.adjust_color(fill_color, 0.72) or "#8c8176"
+        shade_color = style_preset.adjust_color(fill_color, 0.68) or "#7a7066"
+        guide_color = "#a9a198"
+        highlight_color = "#f5efe8"
     else:
         # Realistic / Painterly
         bg_color = "#161a22"
@@ -5150,6 +5591,33 @@ def plan_painterly_geometric_shape(
                     "linear": True,
                 },
             })
+    elif style_preset.id == "3d":
+        # Soft studio cast shadow anchoring the 3D clay solid to the surface
+        base_y = max(v[1] for v in vertices)
+        left_x = min(v[0] for v in vertices)
+        right_x = max(v[0] for v in vertices)
+        steps.append({
+            "cmd": "paint.stroke",
+            "params": {
+                "name": f"3D Studio Cast Shadow ({shape_name})",
+                "points": stroke_line(left_x + s(18), base_y + s(10), right_x + s(48), base_y + s(18), steps=16),
+                "size": s(42.0),
+                "color": guide_color,
+                "hardness": 0.22,
+                "opacity": 0.62,
+            },
+        })
+        steps.append({
+            "cmd": "paint.stroke",
+            "params": {
+                "name": f"3D Ambient Occlusion Base Contact ({shape_name})",
+                "points": stroke_line(left_x + s(8), base_y + s(4), right_x - s(8), base_y + s(4), steps=16),
+                "size": s(14.0),
+                "color": "#5c534a",
+                "hardness": 0.30,
+                "opacity": 0.55,
+            },
+        })
     else:
         # Subtle structural framing lines
         for i in range(len(vertices)):
@@ -5314,6 +5782,43 @@ def plan_painterly_geometric_shape(
                     "sampleAllLayers": True,
                 },
             })
+        elif style_preset.id == "3d":
+            # Smooth 3D clay volumetric shadow plane on the right face + soft bevel ridge
+            right_facet_verts = [apex, vertices[1], base_mid]
+            steps.append({
+                "cmd": "paint.stroke",
+                "params": {
+                    "name": "3D Clay Shadow Plane Boundary",
+                    "points": stroke_polygon(right_facet_verts, wobble=0.0, steps_per_side=15, closed=True),
+                    "size": 3.0,
+                    "color": shade_color,
+                    "hardness": 0.9,
+                    "polygon": True,
+                },
+            })
+            rcx = (apex[0] + vertices[1][0] + base_mid[0]) / 3.0
+            rcy = (apex[1] + vertices[1][1] + base_mid[1]) / 3.0
+            steps.append({
+                "cmd": "paint.bucket",
+                "params": {
+                    "name": "3D Clay Shadow Plane Fill",
+                    "x": int(round(rcx)),
+                    "y": int(round(rcy)),
+                    "color": shade_color,
+                    "sampleAllLayers": True,
+                },
+            })
+            steps.append({
+                "cmd": "paint.stroke",
+                "params": {
+                    "name": "3D Clay Soft Ridge Bevel",
+                    "points": stroke_line(apex[0], apex[1], base_mid[0], base_mid[1], steps=18, wobble=0.0),
+                    "size": s(18.0),
+                    "color": fill_color,
+                    "hardness": 0.28,
+                    "opacity": 0.55,
+                },
+            })
         else:
             # Volumetric chiaroscuro sweeps along right facet
             rcx = (apex[0] + vertices[1][0] + base_mid[0]) / 3.0
@@ -5331,18 +5836,18 @@ def plan_painterly_geometric_shape(
             })
 
     # 5. Ink Contours & Sharp Edge Definition
-    steps.append({"cmd": "layer.new.layer", "params": {"name": f"5. Ink Contours ({shape_name})"}})
+    steps.append({"cmd": "layer.new.layer", "params": {"name": f"5. {'Clay Soft Edge AO' if style_preset.id == '3d' else 'Ink Contours'} ({shape_name})"}})
 
     contour_pts = stroke_polygon(vertices, wobble=0.0 if style_preset.id == "cartoon" else style_preset.wobble * 0.1, steps_per_side=22, closed=True)
     steps.append({
         "cmd": "paint.stroke",
         "params": {
-            "name": f"{shape_name} Master Ink Outline",
+            "name": f"{shape_name} {'Clay Edge Bevel' if style_preset.id == '3d' else 'Master Ink Outline'}",
             "points": contour_pts,
-            "size": 5.4 if style_preset.id == "cartoon" else 3.8,
+            "size": 5.4 if style_preset.id == "cartoon" else (2.8 if style_preset.id == "3d" else 3.8),
             "color": ink_color,
-            "hardness": 1.0,
-            "opacity": 1.0,
+            "hardness": 0.45 if style_preset.id == "3d" else 1.0,
+            "opacity": 0.45 if style_preset.id == "3d" else 1.0,
             "polygon": True,
         },
     })
@@ -5361,24 +5866,24 @@ def plan_painterly_geometric_shape(
         steps.append({
             "cmd": "paint.stroke",
             "params": {
-                "name": "Specular: Leading Edge Highlight",
-                "points": stroke_line(hi_x0, hi_y0, hi_x1, hi_y1, steps=12, wobble=0.0 if style_preset.id == "cartoon" else 0.2),
-                "size": 3.0,
+                "name": "3D Studio Key: Leading Bevel Light" if style_preset.id == "3d" else "Specular: Leading Edge Highlight",
+                "points": stroke_line(hi_x0, hi_y0, hi_x1, hi_y1, steps=12, wobble=0.0 if style_preset.id in ("cartoon", "3d") else 0.2),
+                "size": s(12.0) if style_preset.id == "3d" else 3.0,
                 "color": highlight_color,
-                "hardness": 0.95,
-                "opacity": 0.9,
+                "hardness": 0.30 if style_preset.id == "3d" else 0.95,
+                "opacity": 0.60 if style_preset.id == "3d" else 0.9,
             },
         })
 
         steps.append({
             "cmd": "paint.stroke",
             "params": {
-                "name": "Specular: Apex Corner Gleam",
+                "name": "3D Studio Key: Apex Matte Highlight" if style_preset.id == "3d" else "Specular: Apex Corner Gleam",
                 "points": [[apex[0], apex[1] + s(2), 1.0], [apex[0], apex[1] + s(3), 1.0]],
-                "size": 5.0,
+                "size": s(10.0) if style_preset.id == "3d" else 5.0,
                 "color": highlight_color,
-                "hardness": 1.0,
-                "opacity": 0.95,
+                "hardness": 0.30 if style_preset.id == "3d" else 1.0,
+                "opacity": 0.55 if style_preset.id == "3d" else 0.95,
             },
         })
 
@@ -5438,6 +5943,8 @@ def plan_painterly_rabbit(
     bg_color = "#87ceeb"
     if style_preset.id in ("pencil", "sketchy"):
         bg_color = "#ffffff"
+    elif style_preset.id == "3d":
+        bg_color = "#dcd8d2"
 
     # =========================================================================
     # LAYER 1: STATIONARY BACKGROUND (SKY, SUN, CLOUDS, HILLS, FIELD, FLOWERS)
@@ -5934,6 +6441,8 @@ def plan_painterly_fish_scene(
     bg_color = "#caf0f8"
     if style_preset.id in ("pencil", "sketchy"):
         bg_color = "#ffffff"
+    elif style_preset.id == "3d":
+        bg_color = "#dcd8d2"
 
     # =========================================================================
     # LAYER 1: STATIONARY UNDERWATER BACKGROUND (WATER WASH, SEABED, SEAWEED)
@@ -6592,6 +7101,11 @@ def plan_refinement_fallback(
         shadow_color = "#1b2631"
         base_color = "#e67e22" if is_duck else "#3498db"
         highlight_color = "#00ffff"
+    elif style_preset.id == "3d":
+        ink_color = "#5c534a"
+        shadow_color = "#7a7066"
+        base_color = "#cfc6bc"
+        highlight_color = "#f5efe8"
     else:  # realistic & painterly
         ink_color = "#17120e"
         shadow_color = "#935116" if is_duck else "#2a1e17"

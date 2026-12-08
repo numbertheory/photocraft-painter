@@ -170,7 +170,7 @@ uv run photocraft-painter --provider openai --model "gpt-4o-mini" "a neon city"
 | Flag | Description | Default |
 |---|---|---|
 | `prompt` | Direct prompt to draw immediately (supports `file:<path>`) | *(Opens interactive REPL)* |
-| `--style`, `-s` | Overarching artistic style (`realistic`, `dreamlike`, `abstract`, `sketchy`, `cartoon`, `painterly`) | `realistic` |
+| `--style`, `-s` | Overarching artistic style (`realistic`, `dreamlike`, `abstract`, `sketchy`, `cartoon`, `painterly`, `cubism`, `pencil`, `3d`) | `realistic` |
 | `--detail`, `-d` | Drawing detail level from `1` (minimal) to `25` (~10 to ~250 brushstrokes) | `5` |
 | `--model` | Model name | `ornith-1.5:35b` |
 | `--ollama-host` | Ollama API endpoint | `http://127.0.0.1:11434` |
@@ -187,6 +187,9 @@ The artistic style sits above all other controls, governing AI aesthetic guidanc
 * **`sketchy`:** Loose gestural graphite & charcoal pencil lines, visible construction guides, directional cross-hatching, monochrome / sepia tones.
 * **`cartoon`:** Vibrant cel-shaded animation, crisp saturated primary fills, bold confident ink outlines, punchy highlight gleams.
 * **`painterly`:** Rich oil & acrylic impasto, expressive directional brushwork, textured color sweeps, warm/cool temperature vibrations.
+* **`cubism`:** Deconstructed multi-perspective planar facets, angular geometric 3D relief, interlocking analytical planes.
+* **`pencil`:** Animation style pencil test roughs with light graphite strokes, minimal cross-hatching, and no paint fills.
+* **`3d`:** 3D sculpted clay figurine render with smooth volumetric studio lighting, soft ambient occlusion, matte sculptor's clay material (color optional), and grounded cast shadows.
 
 ### Detail Levels (1 to 25)
 Detail scales the number and density of brushstrokes across all layers (~10 brushstrokes per detail level):

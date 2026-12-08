@@ -266,7 +266,7 @@ def test_densify_artwork_plan_scales_ai_models():
 
 
 def test_style_presets_and_lookup():
-    expected_styles = ["realistic", "dreamlike", "abstract", "sketchy", "cartoon", "painterly", "cubism", "pencil"]
+    expected_styles = ["realistic", "dreamlike", "abstract", "sketchy", "cartoon", "painterly", "cubism", "pencil", "3d"]
     for s_name in expected_styles:
         assert s_name in STYLE_PRESETS
         preset = get_style(s_name)
@@ -283,6 +283,9 @@ def test_style_presets_and_lookup():
     assert get_style("  Cubism  ").id == "cubism"
     assert get_style("PENCIL").id == "pencil"
     assert get_style("  Pencil  ").id == "pencil"
+    assert get_style("3D").id == "3d"
+    assert get_style("  3d  ").id == "3d"
+    assert get_style("3D").name == "3D"
 
     # Default fallback to realistic for missing/invalid
     assert get_style(None).id == "realistic"
@@ -298,6 +301,7 @@ def test_style_color_adjustment():
     realistic = get_style("realistic")
     cubism = get_style("cubism")
     pencil = get_style("pencil")
+    style_3d = get_style("3d")
 
     orig_color = "#3498db"
     # Sketchy should desaturate towards graphite
@@ -326,6 +330,11 @@ def test_style_color_adjustment():
     adj_pencil = pencil.adjust_color(orig_color)
     assert adj_pencil.startswith("#")
     assert adj_pencil != orig_color
+
+    # 3D shifts toward warm matte sculptor's clay / muted polymer-clay tint
+    adj_3d = style_3d.adjust_color(orig_color)
+    assert adj_3d.startswith("#")
+    assert adj_3d != orig_color
 
     # None or non-hex returns as-is safely
     assert realistic.adjust_color(None) is None
@@ -404,6 +413,31 @@ def test_densify_artwork_plan_with_styles():
         assert fr["params"]["hardness"] == 0.98
         assert fr["params"]["color"] == "#181512"
 
+    # 3D style densification produces soft volumetric clay shading, subtle AO creases, and matte studio light
+    plan_3d = densify_artwork_plan(raw_plan, detail_level=10, style="3d")
+    assert plan_3d["style"] == "3d"
+    clay_shades = [
+        s for s in plan_3d["steps"]
+        if s.get("cmd") == "paint.stroke" and "3D Clay Shade" in s["params"].get("name", "")
+    ]
+    assert len(clay_shades) > 0
+    for cs in clay_shades:
+        assert cs["params"]["hardness"] <= 0.35
+    clay_lights = [
+        s for s in plan_3d["steps"]
+        if s.get("cmd") == "paint.stroke" and "Clay Studio Light" in s["params"].get("name", "")
+    ]
+    assert len(clay_lights) > 0
+    for cl in clay_lights:
+        assert cl["params"]["hardness"] <= 0.35
+    clay_creases = [
+        s for s in plan_3d["steps"]
+        if s.get("cmd") == "paint.stroke" and "Clay AO Crease" in s["params"].get("name", "")
+    ]
+    assert len(clay_creases) > 0
+    for cc in clay_creases:
+        assert cc["params"]["hardness"] <= 0.45
+
 
 def test_plan_fallback_with_styles():
     duck_dream = plan_fallback("rubber duck", style="dreamlike")
@@ -435,6 +469,16 @@ def test_plan_fallback_with_styles():
     assert "Pencil" in portrait_pencil["title"]
     assert portrait_pencil["style"] == "pencil"
     assert portrait_pencil["background"] == "#ffffff"
+
+    portrait_3d = plan_fallback("portrait of a woman", style="3d")
+    assert "[3D]" in portrait_3d["title"]
+    assert portrait_3d["style"] == "3d"
+    assert portrait_3d["background"] == "#dcd8d2"
+
+    figurine_3d = plan_fallback("a cute robot", style="3d")
+    assert "[3D]" in figurine_3d["title"]
+    assert figurine_3d["style"] == "3d"
+    assert figurine_3d["background"] == "#dcd8d2"
 
 
 def test_plan_artwork_style_forwarding():
@@ -1320,7 +1364,7 @@ def test_config_loop_setting_and_clamping():
 
 
 def test_plan_refinement_fallback_all_styles():
-    for style in ["realistic", "cubism", "cartoon", "sketchy", "dreamlike", "abstract", "painterly", "pencil"]:
+    for style in ["realistic", "cubism", "cartoon", "sketchy", "dreamlike", "abstract", "painterly", "pencil", "3d"]:
         refine = plan_refinement_fallback("a majestic portrait", width=800, height=800, detail_level=5, style=style, loop_iteration=1)
         assert refine["is_refinement"] is True
         assert refine["style"] == style
@@ -1934,6 +1978,72 @@ def test_prompts_require_organic_curves_for_nature_people_animals_fish_trees():
     assert "people" in SYSTEM_PROMPT.lower()
     assert "curved" in PORTRAIT_PROMPT_INSTRUCTION.lower()
     assert "curved" in ANIMATION_KEYFRAME_INSTRUCTION.lower()
+
+
+def test_3d_clay_figurine_dynamic_plan_and_optional_color():
+    """Verify 3D style generates a studio-grounded clay figurine with optional muted color tinting."""
+    cfg = PainterConfig(provider="none", style="3d", detail_level=5)
+    plan, src = plan_artwork("a cute little owl figurine", cfg)
+    assert "[3D]" in src
+    assert "[3D]" in plan["title"]
+    assert plan["style"] == "3d"
+    assert plan["background"] == "#dcd8d2"
+
+    step_names = [s.get("params", {}).get("name", "") for s in plan["steps"]]
+    assert any("Studio Sweep" in n for n in step_names)
+    assert any("Cast Shadow" in n for n in step_names)
+    assert any("Ambient Occlusion" in n for n in step_names)
+    assert any("Core Shadow" in n for n in step_names)
+    assert any("Studio Key Light" in n for n in step_names)
+    assert any("Studio Rim Light" in n for n in step_names)
+
+    # Uncolored prompt defaults to classic warm uncolored sculptor's clay (#cfc6bc)
+    fills = [s["params"]["color"] for s in plan["steps"] if s.get("cmd") == "paint.bucket"]
+    assert "#cfc6bc" in fills
+
+    # Colored prompt applies optional muted polymer-clay tinting
+    colored_plan = plan_fallback("a blue ceramic teapot", style="3d", detail_level=5)
+    colored_fills = [s["params"]["color"] for s in colored_plan["steps"] if s.get("cmd") == "paint.bucket"]
+    assert any(c != "#cfc6bc" for c in colored_fills)
+    # No harsh pure black 2D cartoon ink outlines
+    stroke_colors = [
+        (s["params"].get("color"), s["params"].get("hardness"))
+        for s in plan["steps"]
+        if s.get("cmd") == "paint.stroke"
+    ]
+    assert all(not (col == "#000000" and hard == 1.0) for col, hard in stroke_colors)
+
+
+def test_3d_clay_geometric_shape_plan():
+    """Verify 3D style renders geometric shapes as sculpted clay solids with studio shadow and soft bevels."""
+    plan = plan_fallback("draw a triangle", style="3d", detail_level=5)
+    assert "[3D]" in plan["title"]
+    assert plan["style"] == "3d"
+    assert plan["background"] == "#dcd8d2"
+
+    step_names = [s.get("params", {}).get("name", "") for s in plan["steps"]]
+    assert any("3D Studio Cast Shadow" in n for n in step_names)
+    assert any("3D Clay Shadow Plane Fill" in n for n in step_names)
+    assert any("Clay Edge Bevel" in n for n in step_names)
+    # Soft matte clay bevel instead of harsh 2D black master ink outline
+    bevel_steps = [
+        s for s in plan["steps"]
+        if "Clay Edge Bevel" in s.get("params", {}).get("name", "")
+    ]
+    assert len(bevel_steps) == 1
+    assert bevel_steps[0]["params"]["hardness"] <= 0.5
+    assert bevel_steps[0]["params"]["color"] != "#000000"
+
+
+def test_3d_refinement_phase_guidance():
+    """Verify all 4 refinement phases provide 3D clay figurine sculpting and studio lighting guidance."""
+    from photocraft_painter.composer import get_refinement_phase_guidance
+
+    for phase in range(1, 5):
+        guidance = get_refinement_phase_guidance(phase, total_iterations=4, style="3d")
+        assert "3D STYLE" in guidance
+        assert "clay" in guidance.lower()
+
 
 
 

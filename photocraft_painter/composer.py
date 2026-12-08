@@ -192,6 +192,7 @@ The user prompt requests geometric shapes (e.g. triangle, square, polygon, hexag
    - In "sketchy" style: include straight pencil drafting guide lines extending through each corner (corner overshoots) and directional diagonal facet cross-hatching.
    - In "cartoon" style: use bold, crisp, solid black ink outlines (size 5-6, hardness 1.0) and clean cel shading.
    - In "cubism" style: deconstruct into multi-perspective planar facets, intersecting diagonal ridge lines, and high-contrast volumetric facet lighting leaping off the canvas.
+   - In "3d" style: sculpt the geometric shape as a solid 3D matte clay form (e.g., clay pyramid, cube, or beveled prism) resting on a neutral studio surface with soft three-point lighting, smooth volumetric plane gradients, ambient occlusion, and a soft cast shadow underneath (no 2D black ink outlines).
 """
 
 ANIMATION_KEYFRAME_INSTRUCTION = """
@@ -795,7 +796,7 @@ def densify_artwork_plan(
     If an AI model (Ollama / OpenAI) generates a foundation of ~30-50 master strokes,
     this engine generates rich multi-pass washes, form cross-hatching, calligraphy accents,
     and specular highlights shaped by the selected style preset (realistic, dreamlike, abstract,
-    sketchy, cartoon, painterly, cubism).
+    sketchy, cartoon, painterly, cubism, pencil, 3d).
     """
     style_preset = get_style(style)
     steps = plan.get("steps") or []
@@ -849,9 +850,18 @@ def densify_artwork_plan(
     if not highlights:
         highlights = existing_strokes
 
-    q_wash = int(round(needed * 0.60)) if style_preset.id == "cartoon" else int(round(needed * 0.40))
-    q_shade = int(round(needed * 0.22)) if style_preset.id == "cartoon" else int(round(needed * 0.30))
-    q_contour = int(round(needed * 0.14)) if style_preset.id == "cartoon" else int(round(needed * 0.18))
+    if style_preset.id == "cartoon":
+        q_wash = int(round(needed * 0.60))
+        q_shade = int(round(needed * 0.22))
+        q_contour = int(round(needed * 0.14))
+    elif style_preset.id == "3d":
+        q_wash = int(round(needed * 0.42))
+        q_shade = int(round(needed * 0.38))
+        q_contour = int(round(needed * 0.08))
+    else:
+        q_wash = int(round(needed * 0.40))
+        q_shade = int(round(needed * 0.30))
+        q_contour = int(round(needed * 0.18))
     q_hi = needed - (q_wash + q_shade + q_contour)
 
     children_by_parent: dict[int, list[dict[str, Any]]] = {}
@@ -920,10 +930,26 @@ def densify_artwork_plan(
                     for i, pt in enumerate(pts)
                 ]
             wash_color = col if style_preset.id == "cartoon" else style_preset.adjust_color(col, 0.94 if w_count % 2 == 0 else 1.06)
-            wash_name = f"{name} (Pencil Gesture {w_count})" if style_preset.id == "pencil" else f"{name} ({style_preset.name} Wash {w_count})"
-            wash_size = max(1.5, min(2.8, round(size * 0.1, 1))) if style_preset.id == "pencil" else max(10.0 if style_preset.id == "cartoon" else 8.0, round(size * (0.88 if style_preset.id == "cartoon" else (0.85 + 0.15 * (w_count % 2))), 1))
-            wash_hard = 0.6 if style_preset.id == "pencil" else (0.98 if style_preset.id == "cartoon" else round(hardness * 0.9, 2))
-            wash_opac = 0.4 if style_preset.id == "pencil" else (1.0 if style_preset.id == "cartoon" else round(max(0.35, opacity * 0.88), 2))
+            if style_preset.id == "pencil":
+                wash_name = f"{name} (Pencil Gesture {w_count})"
+                wash_size = max(1.5, min(2.8, round(size * 0.1, 1)))
+                wash_hard = 0.6
+                wash_opac = 0.4
+            elif style_preset.id == "3d":
+                wash_name = f"{name} (Clay Volume {w_count})"
+                wash_size = max(10.0, round(size * (0.92 + 0.12 * (w_count % 2)), 1))
+                wash_hard = 0.32
+                wash_opac = 0.52
+            elif style_preset.id == "cartoon":
+                wash_name = f"{name} ({style_preset.name} Wash {w_count})"
+                wash_size = max(10.0, round(size * 0.88, 1))
+                wash_hard = 0.98
+                wash_opac = 1.0
+            else:
+                wash_name = f"{name} ({style_preset.name} Wash {w_count})"
+                wash_size = max(8.0, round(size * (0.85 + 0.15 * (w_count % 2)), 1))
+                wash_hard = round(hardness * 0.9, 2)
+                wash_opac = round(max(0.35, opacity * 0.88), 2)
             add_child(
                 s,
                 {
@@ -1013,6 +1039,16 @@ def densify_artwork_plan(
                 hatch_opacity = 0.45
                 hatch_label = f"{name} (Pencil Cross-Hatch {sh_count})"
                 hatch_pts = stroke_line(hx0, hy0, hx1, hy1, steps=8, wobble=style_preset.wobble * 0.4)
+            elif style_preset.id == "3d":
+                # In 3D clay figurine style, shading is smooth feathered volumetric wrapping—never 2D cross-hatching
+                hatch_color = style_preset.adjust_color(col, 0.78) or "#7a7066"
+                hatch_size = max(10.0, round(size * 0.88, 1))
+                hatch_hardness = 0.30
+                hatch_opacity = 0.45
+                hatch_label = f"{name} (3D Clay Shade {sh_count})"
+                shift_x = round(pass_i * 2.2, 1)
+                shift_y = round(pass_i * 2.2, 1)
+                hatch_pts = [[round(pt[0] + shift_x, 1), round(pt[1] + shift_y, 1)] for pt in pts]
             else:
                 hatch_color = style_preset.adjust_color(col, 0.88)
                 hatch_size = max(2.0, min(5.0, round(size * 0.22, 1)))
@@ -1098,6 +1134,12 @@ def densify_artwork_plan(
                 outline_hardness = 0.65
                 outline_opacity = 0.55
                 label = f"{name} (Pencil Rough Contour {c_count})"
+            elif style_preset.id == "3d":
+                outline_color = style_preset.adjust_color(col, 0.68) or "#5c534a"
+                outline_size = max(2.5, round(size * 0.75 * style_preset.outline_size_scale, 1))
+                outline_hardness = 0.40
+                outline_opacity = 0.45
+                label = f"{name} (Clay AO Crease {c_count})"
             else:
                 outline_color = col
                 outline_size = max(1.8, round(size * 0.75 * style_preset.outline_size_scale, 1))
@@ -1186,6 +1228,12 @@ def densify_artwork_plan(
                 hi_hardness = 0.6
                 hi_opacity = 0.35
                 label = f"{name} (Pencil Accent {h_count})"
+            elif style_preset.id == "3d":
+                hi_color = "#f5efe8" if h_count % 2 == 0 else "#eae2d8"
+                hi_size = max(6.0, round(size * 1.15, 1))
+                hi_hardness = 0.30
+                hi_opacity = 0.50
+                label = f"{name} (Clay Studio Light {h_count})"
             else:
                 hi_color = "#ffffff"
                 hi_size = max(2.5, round(size * 0.65, 1))
@@ -1237,8 +1285,8 @@ def densify_artwork_plan(
                         "points": off_pts,
                         "size": max(4.0, round(size * 0.7, 1)),
                         "color": style_preset.adjust_color(col, 0.96),
-                        "hardness": 0.75,
-                        "opacity": 0.8,
+                        "hardness": 0.35 if style_preset.id == "3d" else 0.75,
+                        "opacity": 0.50 if style_preset.id == "3d" else 0.8,
                     },
                 },
             )
@@ -1389,6 +1437,7 @@ def compose_with_ollama(
         "#111822" if style_preset.id == "abstract" else
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
+        "#dcd8d2" if style_preset.id == "3d" else
         "#f8f9fa"
     )
 
@@ -1513,6 +1562,7 @@ def compose_with_openai(
         "#111822" if style_preset.id == "abstract" else
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
+        "#dcd8d2" if style_preset.id == "3d" else
         "#f8f9fa"
     )
 
@@ -1641,6 +1691,7 @@ def compose_with_gemini(
         "#111822" if style_preset.id == "abstract" else
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
+        "#dcd8d2" if style_preset.id == "3d" else
         "#f8f9fa"
     )
 
@@ -1902,6 +1953,39 @@ def get_refinement_phase_guidance(loop_iteration: int, total_iterations: int = 1
     phase = min(loop_iteration, 4)
     is_cartoon = style.lower() in ("cartoon", "cel")
     is_pencil = style.lower() == "pencil"
+    is_3d = style.lower() == "3d"
+
+    if is_3d:
+        clay_phases = {
+            1: (
+                f"=== REFINEMENT PASS 1 OF {total_iterations}: SOLID 3D CLAY MASS & STUDIO GROUNDING (3D STYLE) ===\n"
+                "MISSION: COMPLETE SOLID SCULPTED CLAY FORMS AND REMOVE 2D WIREFRAME GAPS OR HARSH INK LINES.\n"
+                "- SCULPT SOLID VOLUMES: Fill any hollow shapes or unfinished regions with smooth matte clay tones (#d8cfc5, #bdb2a6, or matching muted polymer clay tints).\n"
+                "- COVER 2D BLACK OUTLINES: Soften or paint over any harsh 2D black cartoon outlines with matching sculpted clay values so the object reads as a physical 3D figurine.\n"
+                "- GROUND SHADOW: Ensure a soft, feathered elliptical contact and cast shadow anchors the figurine directly to the studio floor."
+            ),
+            2: (
+                f"=== REFINEMENT PASS 2 OF {total_iterations}: VOLUMETRIC CLAY CORE SHADOWS & AMBIENT OCCLUSION (3D STYLE) ===\n"
+                "MISSION: MODEL 3D CLAY DEPTH WITH SMOOTH CORE SHADOWS AND SOFT CREVICE AMBIENT OCCLUSION.\n"
+                "- SMOOTH CORE SHADOWS: Layer broad, low-hardness curved shadow gradients (hardness 0.25-0.40, opacity 0.35-0.55) along the underside and right-facing planes away from the upper-left studio key light.\n"
+                "- AMBIENT OCCLUSION (AO): Tuck soft, deep warm-gray AO shadows (#5c534a / #4f4740) into joints, seams, under-overhangs, and base contact crevices.\n"
+                "- STRICT BAN: NEVER use scratchy cross-hatching, stippled dots, or hard flat cel shadow cutlines!"
+            ),
+            3: (
+                f"=== REFINEMENT PASS 3 OF {total_iterations}: SCULPTED CLAY DETAILS & BEVELED EDGES (3D STYLE) ===\n"
+                "MISSION: REFINE TACTILE SCULPTED FORMS, ROUNDED BEVELS, AND SECONDARY FIGURINE DETAILS.\n"
+                "- SCULPTURAL ANATOMY: Softly model recessed eye sockets, gentle sculpted noses/lips, beveled rims, surface ridges, and organic clay folds using smooth tonal modeling.\n"
+                "- MAINTAIN MATTE CLAY COHESION: Keep all colors subtle and cohesive like matte sculptor's clay or muted polymer clay."
+            ),
+            4: (
+                f"=== REFINEMENT PASS 4 OF {total_iterations}: THREE-POINT STUDIO LIGHTING & MATTE CLAY SHEEN (3D STYLE) ===\n"
+                "MISSION: FINAL 3D STUDIO LIGHTING POLISH WITH KEY LIGHT, BOUNCE FILL, AND RIM LIGHT.\n"
+                "- SOFT MATTE KEY HIGHLIGHTS: Apply broad, soft-feathered warm clay highlights (#f5efe8, hardness 0.25-0.38, opacity 0.45-0.65) on upper-left facing planes.\n"
+                "- BOUNCE & RIM LIGHTING: Add subtle warm bounce light on shadow undersides and a delicate rim light along the back silhouette to pop the clay figurine off the studio backdrop.\n"
+                "- STRICT BAN: Do NOT add harsh black 2D ink outlines or glossy anime sparkle dots!"
+            ),
+        }
+        return clay_phases.get(phase, clay_phases[1])
 
     if is_pencil:
         pencil_phases = {
