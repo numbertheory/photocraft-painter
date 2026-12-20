@@ -171,6 +171,7 @@ uv run photocraft-painter --provider openai --model "gpt-4o-mini" "a neon city"
 |---|---|---|
 | `prompt` | Direct prompt to draw immediately (supports `file:<path>`) | *(Opens interactive REPL)* |
 | `--style`, `-s` | Overarching artistic style (`realistic`, `dreamlike`, `abstract`, `sketchy`, `cartoon`, `painterly`, `cubism`, `pencil`, `3d`) | `realistic` |
+| `--improve`, `-i` | Improve or add details to the currently open drawing/skeleton in PhotoCraft | *(Disabled)* |
 | `--detail`, `-d` | Drawing detail level from `1` (minimal) to `25` (~10 to ~250 brushstrokes) | `5` |
 | `--model` | Model name | `ornith-1.5:35b` |
 | `--ollama-host` | Ollama API endpoint | `http://127.0.0.1:11434` |
@@ -205,6 +206,7 @@ Detail scales the number and density of brushstrokes across all layers (~10 brus
 ## Interactive REPL Commands
 
 * `<prompt text>`: Generate illustration and draw live on screen (each prompt starts a fresh canvas).
+* `/improve [goal]`: Improve, add details/shading to, or flesh out the currently open drawing or rough skeleton in PhotoCraft (alias: `/refine`; supports `file:<path>` and `/loop <1-5>`).
 * `file:<path> <text>`: Reference local image(s) to inspire composition, subject, colors, and lighting (e.g. `file:/home/jp/apple.png make a green apple`).
 * `/style`: List all available artistic styles and highlight the active style.
 * `/style <name>`: Switch the active artistic style (e.g. `/style dreamlike`, `/style cartoon`, `/style sketchy`).

@@ -2071,6 +2071,52 @@ def get_refinement_phase_guidance(loop_iteration: int, total_iterations: int = 1
         )
 
 
+EXISTING_DRAWING_IMPROVE_INSTRUCTION = """
+*** IMPROVING AN EXISTING DRAWING OR ROUGH SKELETON ***
+The snapshot provided is an EXISTING drawing or rough skeleton already open in PhotoCraft.
+The user wants you to BUILD UPON, ADD DETAILS TO, OR COMPLETE it directly on top of the existing artwork:
+1. PRESERVE THE EXISTING STRUCTURE: Keep the existing subject's placement, pose, proportions, and composition intact. Do NOT erase, move, or cover the entire canvas with a new background.
+2. FLESH OUT SKELETONS & ROUGH LINES: If the drawing is a rough sketch, stick figure, or wireframe skeleton, flesh it out with solid forms, anatomical shapes, clothing, textures, and clean contours aligned directly to the existing coordinates.
+3. ADD REQUESTED DETAILS & POLISH: Carefully follow the user's improvement prompt (e.g., adding shading, highlights, facial features, accessories, foliage, or textures) while matching the existing palette and style.
+4. WORK ON NEW LAYERS: Place new fills, shading, details, and ink contours cleanly on new layer(s) above the existing drawing so the user's original work remains preserved underneath.
+"""
+
+
+def _build_refinement_user_text(
+    prompt: str,
+    style_preset: Any,
+    detail: int,
+    loop_iteration: int,
+    total_iterations: int,
+    width: int,
+    height: int,
+    improve_existing: bool = False,
+) -> str:
+    """Build the user prompt text for refinement or existing-drawing improvement passes."""
+    phase_guidance = get_refinement_phase_guidance(loop_iteration, total_iterations, style_preset.id)
+    if improve_existing:
+        header = (
+            f"Here is the rendered PNG of an EXISTING drawing currently open in PhotoCraft on a {width}x{height} canvas.\n"
+            f"User improvement goal: '{prompt}'\n"
+            f"Requested Detail: {get_detail_guidance(detail)}\n"
+        )
+    else:
+        header = (
+            f"Here is the rendered PNG of the active drawing in progress on a {width}x{height} canvas.\n"
+            f"Intended target prompt: '{prompt}'\n"
+        )
+    return (
+        f"{header}"
+        f"Artistic Style: {style_preset.name.upper()} - {style_preset.description}\n"
+        f"Color Mood: {style_preset.color_mood}\n"
+        f"Refinement Loop Pass: {loop_iteration} of {total_iterations}\n\n"
+        f"{phase_guidance}\n\n"
+        "STRICT BAN ON SHADOW SPOTS: Do NOT emit rows of short dashed strokes, spots, or messy speckles across the body! "
+        "Every stroke must serve a clear purpose (solid opaque base repair, continuous form shadow, clean boundary inking, or crisp catchlights).\n"
+        "Output strictly valid JSON with 'critique' and 'steps'."
+    )
+
+
 def compose_refinement_with_ollama(
     prompt: str,
     config: PainterConfig,
@@ -2080,6 +2126,7 @@ def compose_refinement_with_ollama(
     width: int = 800,
     height: int = 800,
     images: list[Path] | None = None,
+    improve_existing: bool = False,
 ) -> dict[str, Any]:
     """Generate targeted refinement brushstrokes using Ollama vision model."""
     import ollama
@@ -2095,21 +2142,13 @@ def compose_refinement_with_ollama(
             if img.exists() and str(img.resolve()) not in refinement_images:
                 refinement_images.append(str(img.resolve()))
 
-    phase_guidance = get_refinement_phase_guidance(loop_iteration, total_iterations, style_preset.id)
-
-    user_text = (
-        f"Here is the rendered PNG of the active drawing in progress on a {width}x{height} canvas.\n"
-        f"Intended target prompt: '{prompt}'\n"
-        f"Artistic Style: {style_preset.name.upper()} - {style_preset.description}\n"
-        f"Color Mood: {style_preset.color_mood}\n"
-        f"Refinement Loop Pass: {loop_iteration} of {total_iterations}\n\n"
-        f"{phase_guidance}\n\n"
-        "STRICT BAN ON SHADOW SPOTS: Do NOT emit rows of short dashed strokes, spots, or messy speckles across the body! "
-        "Every stroke must serve a clear purpose (solid opaque base repair, continuous form shadow, clean boundary inking, or crisp catchlights).\n"
-        "Output strictly valid JSON with 'critique' and 'steps'."
+    user_text = _build_refinement_user_text(
+        prompt, style_preset, detail, loop_iteration, total_iterations, width, height, improve_existing=improve_existing
     )
 
     style_system = f"{REFINEMENT_SYSTEM_PROMPT}\n\n{style_preset.ai_guidance}"
+    if improve_existing:
+        style_system = f"{style_system}\n\n{EXISTING_DRAWING_IMPROVE_INSTRUCTION}"
 
     try:
         res = client.chat(
@@ -2180,6 +2219,7 @@ def compose_refinement_with_openai(
     width: int = 800,
     height: int = 800,
     images: list[Path] | None = None,
+    improve_existing: bool = False,
 ) -> dict[str, Any]:
     """Generate targeted refinement brushstrokes using OpenAI vision model."""
     import base64
@@ -2192,18 +2232,8 @@ def compose_refinement_with_openai(
     style_preset = get_style(config.style)
     detail = max(1, min(config.detail_level, 25))
 
-    phase_guidance = get_refinement_phase_guidance(loop_iteration, total_iterations, style_preset.id)
-
-    user_text = (
-        f"Here is the rendered PNG of the active drawing in progress on a {width}x{height} canvas.\n"
-        f"Intended target prompt: '{prompt}'\n"
-        f"Artistic Style: {style_preset.name.upper()} - {style_preset.description}\n"
-        f"Color Mood: {style_preset.color_mood}\n"
-        f"Refinement Loop Pass: {loop_iteration} of {total_iterations}\n\n"
-        f"{phase_guidance}\n\n"
-        "STRICT BAN ON SHADOW SPOTS: Do NOT emit rows of short dashed strokes, spots, or messy speckles across the body! "
-        "Every stroke must serve a clear purpose (solid opaque base repair, continuous form shadow, clean boundary inking, or crisp catchlights).\n"
-        "Output strictly valid JSON with 'critique' and 'steps'."
+    user_text = _build_refinement_user_text(
+        prompt, style_preset, detail, loop_iteration, total_iterations, width, height, improve_existing=improve_existing
     )
 
     content_parts: list[dict[str, Any]] = [{"type": "text", "text": user_text}]
@@ -2229,6 +2259,8 @@ def compose_refinement_with_openai(
                 })
 
     style_system = f"{REFINEMENT_SYSTEM_PROMPT}\n\n{style_preset.ai_guidance}"
+    if improve_existing:
+        style_system = f"{style_system}\n\n{EXISTING_DRAWING_IMPROVE_INSTRUCTION}"
 
     response = client.chat.completions.create(
         model=config.openai_model,
@@ -2277,6 +2309,7 @@ def compose_refinement_with_gemini(
     width: int = 800,
     height: int = 800,
     images: list[Path] | None = None,
+    improve_existing: bool = False,
 ) -> dict[str, Any]:
     """Generate targeted refinement brushstrokes using Google Gemini via OpenAI-compatible endpoint."""
     import base64
@@ -2291,18 +2324,8 @@ def compose_refinement_with_gemini(
     style_preset = get_style(config.style)
     detail = max(1, min(config.detail_level, 25))
 
-    phase_guidance = get_refinement_phase_guidance(loop_iteration, total_iterations, style_preset.id)
-
-    user_text = (
-        f"Here is the rendered PNG of the active drawing in progress on a {width}x{height} canvas.\n"
-        f"Intended target prompt: '{prompt}'\n"
-        f"Artistic Style: {style_preset.name.upper()} - {style_preset.description}\n"
-        f"Color Mood: {style_preset.color_mood}\n"
-        f"Refinement Loop Pass: {loop_iteration} of {total_iterations}\n\n"
-        f"{phase_guidance}\n\n"
-        "STRICT BAN ON SHADOW SPOTS: Do NOT emit rows of short dashed strokes, spots, or messy speckles across the body! "
-        "Every stroke must serve a clear purpose (solid opaque base repair, continuous form shadow, clean boundary inking, or crisp catchlights).\n"
-        "Output strictly valid JSON with 'critique' and 'steps'."
+    user_text = _build_refinement_user_text(
+        prompt, style_preset, detail, loop_iteration, total_iterations, width, height, improve_existing=improve_existing
     )
 
     content_parts: list[dict[str, Any]] = [{"type": "text", "text": user_text}]
@@ -2328,6 +2351,8 @@ def compose_refinement_with_gemini(
                 })
 
     style_system = f"{REFINEMENT_SYSTEM_PROMPT}\n\n{style_preset.ai_guidance}"
+    if improve_existing:
+        style_system = f"{style_system}\n\n{EXISTING_DRAWING_IMPROVE_INSTRUCTION}"
     gemini_model = _normalize_gemini_model_name(config.gemini_model)
 
     response = client.chat.completions.create(
@@ -2377,11 +2402,14 @@ def plan_refinement_artwork(
     width: int = 800,
     height: int = 800,
     images: list[Path] | None = None,
+    improve_existing: bool = False,
 ) -> tuple[dict[str, Any], str]:
     """Plan iterative refinement steps given in-progress canvas PNG snapshot.
 
     Submits current_image back to the AI with stage-specific phase instructions to identify problems
     and generate corrective brushstrokes to get closer to the intended target.
+    When improve_existing=True, instructs the AI to build upon / add details to an existing drawing
+    or rough skeleton already open in PhotoCraft.
     Honors config.provider and falls back gracefully to procedural plan_refinement_fallback.
     """
     style_preset = get_style(config.style)
@@ -2411,7 +2439,7 @@ def plan_refinement_artwork(
     if config.provider in ("gemini", "google"):
         try:
             plan = compose_refinement_with_gemini(
-                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images
+                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images, improve_existing=improve_existing
             )
             if plan.get("steps"):
                 return wrap_plan(plan, f"Gemini ({config.gemini_model}) Pass {loop_iteration}/{total_iterations}")
@@ -2422,7 +2450,7 @@ def plan_refinement_artwork(
     if config.provider == "openai":
         try:
             plan = compose_refinement_with_openai(
-                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images
+                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images, improve_existing=improve_existing
             )
             if plan.get("steps"):
                 return wrap_plan(plan, f"OpenAI ({config.openai_model}) Pass {loop_iteration}/{total_iterations}")
@@ -2433,7 +2461,7 @@ def plan_refinement_artwork(
     if config.provider == "ollama" or (config.provider not in ("none", "fallback", "builtin") and not config.openai_api_key and not config.openai_base_url and not config.gemini_api_key):
         try:
             plan = compose_refinement_with_ollama(
-                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images
+                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images, improve_existing=improve_existing
             )
             if plan.get("steps"):
                 return wrap_plan(plan, f"Ollama ({config.ollama_model}) Pass {loop_iteration}/{total_iterations}")
@@ -2444,7 +2472,7 @@ def plan_refinement_artwork(
     if config.provider not in ("gemini", "google") and config.gemini_api_key:
         try:
             plan = compose_refinement_with_gemini(
-                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images
+                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images, improve_existing=improve_existing
             )
             if plan.get("steps"):
                 return wrap_plan(plan, f"Gemini ({config.gemini_model}) Pass {loop_iteration}/{total_iterations}")
@@ -2455,7 +2483,7 @@ def plan_refinement_artwork(
     if config.provider != "openai" and (config.openai_api_key or config.openai_base_url):
         try:
             plan = compose_refinement_with_openai(
-                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images
+                prompt, config, current_image, loop_iteration=loop_iteration, total_iterations=total_iterations, width=width, height=height, images=images, improve_existing=improve_existing
             )
             if plan.get("steps"):
                 return wrap_plan(plan, f"OpenAI ({config.openai_model}) Pass {loop_iteration}/{total_iterations}")

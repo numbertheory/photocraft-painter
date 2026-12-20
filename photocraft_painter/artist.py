@@ -22,6 +22,7 @@ async def execute_live_drawing(
     on_step_progress: Callable[[int, int, str, dict[str, Any]], None] | None = None,
     on_step_error: Callable[[int, int, str, str], None] | None = None,
     create_canvas: bool = True,
+    merge_layers: bool = True,
 ) -> dict[str, Any]:
     """Execute drawing plan steps sequentially over MCP with layer isolation and animated delays.
 
@@ -185,7 +186,7 @@ async def execute_live_drawing(
     finally:
         # 3. Always restore all layers to visible once the drawing process finishes
         await restore_all_layers()
-        if str(style).lower() == "pencil" and config.steps == 1:
+        if merge_layers and str(style).lower() == "pencil" and config.steps == 1:
             await merge_drawing_layers_to_single_layer(client, target_name="Pencil Drawing")
 
     return {

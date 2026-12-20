@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import io
+import logging
 import os
+from pathlib import Path
 import sys
 from typing import Any
 
@@ -33,6 +35,7 @@ from photocraft_painter.models import (
 from photocraft_painter.styles import STYLE_PRESETS, get_style
 
 console = Console()
+logger = logging.getLogger(__name__)
 
 
 def print_banner(config: PainterConfig) -> None:
@@ -254,12 +257,170 @@ async def draw_prompt(
     )
 
 
+async def improve_existing_drawing(
+    client: PhotocraftMcpClient,
+    prompt_text: str,
+    config: PainterConfig,
+) -> dict[str, Any] | None:
+    """Improve or add details to the currently open drawing in PhotoCraft.
+
+    Captures the active canvas as a PNG snapshot, inspects its real dimensions,
+    plans additive strokes/fills on top of the existing artwork or skeleton,
+    and executes them directly on the active document without creating a new canvas.
+    """
+    clean_text, images = parse_prompt_and_images(prompt_text or "")
+    try:
+        validate_image_files(images)
+    except Exception as e:
+        console.print(f"[bold red]✗ Image error:[/] {e}\n")
+        return None
+
+    # 1. Inspect the active document in PhotoCraft
+    doc_info: dict[str, Any] = {}
+    try:
+        if hasattr(client, "doc_inspect") and callable(client.doc_inspect):
+            raw_info = await client.doc_inspect()
+        else:
+            raw_info = await client.command_run("document.inspect", {})
+        if isinstance(raw_info, dict):
+            doc_info = raw_info
+    except Exception as e:
+        console.print(f"[bold red]✗ Could not inspect active document:[/] {e}\n")
+        return None
+
+    nested_doc = doc_info.get("document") if isinstance(doc_info.get("document"), dict) else {}
+    layers = doc_info.get("layers") if isinstance(doc_info.get("layers"), list) else nested_doc.get("layers")
+    if not doc_info or (layers is not None and len(layers) == 0):
+        console.print(
+            "[yellow]No active drawing found in PhotoCraft.[/] Open or create a document first, then run [cyan]/improve[/].\n"
+        )
+        return None
+
+    doc_width = int(doc_info.get("width") or nested_doc.get("width") or config.default_width)
+    doc_height = int(doc_info.get("height") or nested_doc.get("height") or config.default_height)
+    doc_title = str(doc_info.get("title") or doc_info.get("name") or nested_doc.get("title") or nested_doc.get("name") or "Active Drawing")
+
+    effective_prompt = clean_text or (
+        "Add details, shading, form modeling, and finishing polish to complete and improve this existing drawing"
+    )
+
+    console.print(
+        f"[bold cyan]✨ Improving active document:[/] [bold]{doc_title}[/] "
+        f"[dim]({doc_width}x{doc_height}) — '{effective_prompt}'[/]"
+    )
+
+    def on_progress(idx: int, total: int, name: str, step: dict[str, Any]) -> None:
+        cmd = step.get("cmd") or step.get("id") or ""
+        params = step.get("params", {})
+        if cmd == "paint.bucket":
+            col = params.get("color", "")
+            x = params.get("x", 0)
+            y = params.get("y", 0)
+            desc = f"paint bucket {col} @ ({x}, {y})"
+        elif cmd == "paint.stroke":
+            kind = params.get("kind", "")
+            fill = params.get("fill") or ("eraser" if params.get("erase") else "brush stroke")
+            desc = f"{kind} {fill}".strip()
+        else:
+            kind = params.get("kind", "")
+            fill = params.get("fill") or "outline"
+            desc = f"{kind} {fill}".strip()
+        console.print(
+            f"  [cyan]({idx:02d}/{total:02d})[/] [bold]{name}[/] "
+            f"[dim]({desc})[/]"
+        )
+
+    def on_error(idx: int, total: int, name: str, err_msg: str) -> None:
+        console.print(
+            f"  [yellow]({idx:02d}/{total:02d}) ⚠ Skipped minor step '{name}':[/] [dim]{err_msg}[/]"
+        )
+
+    total_passes = max(1, int(getattr(config, "loop", 1)))
+    last_summary: dict[str, Any] | None = None
+
+    for pass_i in range(1, total_passes + 1):
+        if total_passes > 1:
+            console.print(
+                f"[bold cyan]─── Improvement Pass {pass_i}/{total_passes} ───[/]"
+            )
+        canvas_png: Path | None = None
+        try:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[bold cyan]Capturing current canvas snapshot...[/]"),
+                console=console,
+                transient=True,
+            ) as progress:
+                progress.add_task(description="capture", total=None)
+                canvas_png = await client.capture_png()
+
+            with Progress(
+                SpinnerColumn(),
+                TextColumn(f"[bold cyan]AI analyzing existing drawing & planning additions (pass {pass_i}/{total_passes})...[/]"),
+                console=console,
+                transient=True,
+            ) as progress:
+                progress.add_task(description="improve", total=None)
+                improve_plan, improve_source = plan_refinement_artwork(
+                    effective_prompt,
+                    config,
+                    current_image=canvas_png,
+                    loop_iteration=pass_i,
+                    total_iterations=total_passes,
+                    width=doc_width,
+                    height=doc_height,
+                    images=images,
+                    improve_existing=True,
+                )
+
+            critique = improve_plan.get("critique")
+            if critique:
+                console.print(
+                    Panel(
+                        f"[yellow]{critique}[/]",
+                        title=f"🔍 AI Analysis & Improvement Plan (Pass {pass_i})",
+                        border_style="yellow",
+                    )
+                )
+
+            improve_steps = improve_plan.get("steps", [])
+            console.print(
+                f"[bold green]✓[/] Improvement plan ready ({len(improve_steps)} steps via [cyan]{improve_source}[/])"
+            )
+            console.print("[dim]Adding improvements on new layer(s) in PhotoCraft...[/]")
+
+            last_summary = await execute_live_drawing(
+                client,
+                improve_plan,
+                config,
+                on_step_progress=on_progress,
+                on_step_error=on_error,
+                create_canvas=False,
+                merge_layers=False,
+            )
+            console.print(
+                f"[bold green]✓ Improvement pass {pass_i} complete![/] "
+                f"[dim]({last_summary['steps_drawn']}/{last_summary['total_steps']} steps rendered)[/]\n"
+            )
+        except Exception as e:
+            console.print(f"[bold yellow]⚠ Improvement pass {pass_i} encountered an error:[/] {e}\n")
+        finally:
+            if canvas_png and canvas_png.exists():
+                try:
+                    canvas_png.unlink()
+                except Exception:
+                    pass
+
+    console.print("[bold green]✨ Existing drawing updated in PhotoCraft![/]\n")
+    return last_summary
+
+
 async def run_repl(client: PhotocraftMcpClient, config: PainterConfig) -> None:
     """Run interactive REPL loop."""
     print_banner(config)
     console.print(
-        "[bold]Type any prompt to draw live on screen.[/] Commands: [cyan]/style <name>[/], [cyan]/model <name|#>[/], [cyan]/detail <1-25>[/], [cyan]/steps <1-24>[/], [cyan]/play [doc|fps][/], [cyan]/movie [fps][/], [cyan]/docs[/], [cyan]/loop <1-5>[/], [cyan]/export <file>[/], [cyan]/speed <sec>[/], [cyan]/quit[/]\n"
-        "[dim]Tip: Use file:<path> to reference images (e.g. file:/path/to/apple.png make a green apple)[/]\n"
+        "[bold]Type any prompt to draw live on screen.[/] Commands: [cyan]/improve [goal][/], [cyan]/style <name>[/], [cyan]/model <name|#>[/], [cyan]/detail <1-25>[/], [cyan]/steps <1-24>[/], [cyan]/play [doc|fps][/], [cyan]/movie [fps][/], [cyan]/docs[/], [cyan]/loop <1-5>[/], [cyan]/export <file>[/], [cyan]/speed <sec>[/], [cyan]/quit[/]\n"
+        "[dim]Tip: Use /improve <goal> to add details to the active drawing, or file:<path> to reference images[/]\n"
     )
 
     while True:
@@ -624,10 +785,22 @@ async def run_repl(client: PhotocraftMcpClient, config: PainterConfig) -> None:
                     console.print("[red]Invalid speed number (expected float in seconds)[/]\n")
             continue
 
+        if user_input.startswith(("/improve", "/refine")):
+            parts = user_input.split(maxsplit=1)
+            goal = parts[1].strip() if len(parts) > 1 else ""
+            try:
+                await improve_existing_drawing(client, goal, config)
+            except (KeyboardInterrupt, asyncio.CancelledError):
+                console.print("\n[dim]Improvement interrupted by user.[/]\n")
+            except Exception as e:
+                console.print(f"[bold red]✗ Error during improvement:[/] {e}\n")
+            continue
+
         if user_input == "/help":
             console.print(
                 "[bold cyan]Available Commands & Syntax:[/]\n"
                 "  <prompt>          Compose and draw illustration or animation live in PhotoCraft\n"
+                "  /improve [goal]   Add details, shading, or flesh out the currently open drawing/skeleton (alias: /refine)\n"
                 "  file:<path> <msg> Use reference image(s) to inspire composition (e.g. file:/path/to/apple.png make a green apple)\n"
                 "  /style            List all available artistic styles and show active style\n"
                 "  /style <name>     Switch artistic style (realistic, dreamlike, abstract, sketchy, cartoon, painterly, cubism, pencil, 3d)\n"
@@ -761,6 +934,12 @@ async def async_main(args: argparse.Namespace) -> None:
                     console.print(f"[bold green]✓ Movie exported successfully![/] [cyan]{res.get('path')}[/]\n")
                 return
 
+            if getattr(args, "improve", None) is not None:
+                print_banner(config)
+                goal = args.improve or args.prompt or ""
+                await improve_existing_drawing(client, goal, config)
+                return
+
             if args.prompt:
                 print_banner(config)
                 await draw_prompt(client, args.prompt, config)
@@ -815,6 +994,7 @@ def main() -> None:
     )
     parser.add_argument("--movie", nargs="?", const=5.0, type=float, default=None, metavar="FPS", help="Export active document as MP4 movie at specified FPS (default: 5.0) and exit")
     parser.add_argument("--movie-output", type=str, default=None, help="Custom output MP4 path for --movie")
+    parser.add_argument("--improve", "-i", nargs="?", const="", default=None, metavar="GOAL", help="Improve or add details to the currently open drawing in PhotoCraft")
     parser.add_argument("--launch", action="store_true", help="Automatically launch PhotoCraft if not already running")
     parser.add_argument("--provider", type=str, choices=["ollama", "openai", "gemini", "google"], default=None, help="AI provider (default: auto/ollama)")
     parser.add_argument("--model", type=str, default=None, help="Model name tag (e.g. ornith-1.5:35b, helium, gemini-helium, gemini-4-neon, gemini-4-argon, gemini-3.8-flash, gpt-4o-mini)")
