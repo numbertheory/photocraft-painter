@@ -1579,6 +1579,19 @@ def compose_with_openai(
     return densify_artwork_plan(plan, detail_level=detail, style=config.style)
 
 
+def _normalize_gemini_model_name(model_name: str | None) -> str:
+    """Normalize Gemini model names and short element aliases (e.g. helium -> gemini-helium)."""
+    raw = (model_name or "gemini-3.8-flash").strip()
+    lower = raw.lower()
+    if "helium" in lower and "gemini" not in lower:
+        return "gemini-helium"
+    if "neon" in lower and "gemini" not in lower:
+        return "gemini-4-neon"
+    if "argon" in lower and "gemini" not in lower:
+        return "gemini-4-argon"
+    return raw.replace(" ", "-")
+
+
 def compose_with_gemini(
     prompt: str,
     config: PainterConfig,
@@ -1662,7 +1675,7 @@ def compose_with_gemini(
             ),
         }
 
-    gemini_model = (config.gemini_model or "gemini-3.8-flash").strip().replace(" ", "-")
+    gemini_model = _normalize_gemini_model_name(config.gemini_model)
 
     response = client.chat.completions.create(
         model=gemini_model,
@@ -2315,7 +2328,7 @@ def compose_refinement_with_gemini(
                 })
 
     style_system = f"{REFINEMENT_SYSTEM_PROMPT}\n\n{style_preset.ai_guidance}"
-    gemini_model = (config.gemini_model or "gemini-3.8-flash").strip().replace(" ", "-")
+    gemini_model = _normalize_gemini_model_name(config.gemini_model)
 
     response = client.chat.completions.create(
         model=gemini_model,

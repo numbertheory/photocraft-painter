@@ -40,6 +40,9 @@ def print_banner(config: PainterConfig) -> None:
     if config.provider == "ollama":
         engine_name = f"Ollama ({config.ollama_model})"
         engine_target = config.ollama_host
+    elif config.provider in ("gemini", "google"):
+        engine_name = f"Gemini ({config.gemini_model})"
+        engine_target = config.gemini_base_url or "https://generativelanguage.googleapis.com/v1beta/openai/"
     else:
         engine_name = f"OpenAI ({config.openai_model})"
         engine_target = config.openai_base_url or "api.openai.com"
@@ -653,18 +656,40 @@ async def run_repl(client: PhotocraftMcpClient, config: PainterConfig) -> None:
 
 async def async_main(args: argparse.Namespace) -> None:
     """Entry point connecting to desktop and executing prompt or REPL."""
+    from photocraft_painter.models import SUGGESTED_LIBRARY_MODELS
+
+    resolved_model_name: str | None = args.model
+    resolved_provider: str | None = None
+    if args.model:
+        try:
+            resolved_model_name, resolved_provider = resolve_model_selection(args.model, SUGGESTED_LIBRARY_MODELS)
+        except ValueError:
+            resolved_model_name = args.model
+
     provider = args.provider
     if not provider:
-        if args.model and any(args.model.lower().startswith(p) for p in ("gpt-", "o1-", "o3-")):
+        if resolved_provider and resolved_provider != "ollama":
+            provider = resolved_provider
+        elif args.model and any(args.model.lower().startswith(p) for p in ("gpt-", "o1-", "o3-")):
             provider = "openai"
-        elif args.model and "gemini" in args.model.lower():
+        elif args.model and any(k in args.model.lower() for k in ("gemini", "helium", "neon", "argon")):
             provider = "gemini"
         else:
             provider = os.getenv("PAINTER_PROVIDER") or "ollama"
 
-    gemini_model = getattr(args, "gemini_model", None) or (args.model if provider in ("gemini", "google") else (os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"))
-    openai_model = args.openai_model or (args.model if provider == "openai" else (os.getenv("OPENAI_MODEL") or "gpt-4o-mini"))
-    ollama_model = args.model or (os.getenv("OLLAMA_MODEL") or "ornith-1.5:35b")
+    raw_gemini_model = getattr(args, "gemini_model", None)
+    if raw_gemini_model:
+        try:
+            gemini_model, _ = resolve_model_selection(raw_gemini_model, SUGGESTED_LIBRARY_MODELS)
+        except ValueError:
+            gemini_model = raw_gemini_model
+    elif provider in ("gemini", "google") and resolved_model_name:
+        gemini_model = resolved_model_name
+    else:
+        gemini_model = os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"
+
+    openai_model = args.openai_model or (resolved_model_name if provider == "openai" and resolved_model_name else (os.getenv("OPENAI_MODEL") or "gpt-4o-mini"))
+    ollama_model = resolved_model_name or (os.getenv("OLLAMA_MODEL") or "ornith-1.5:35b")
 
     config = PainterConfig(
         control_port=args.port,
@@ -792,14 +817,14 @@ def main() -> None:
     parser.add_argument("--movie-output", type=str, default=None, help="Custom output MP4 path for --movie")
     parser.add_argument("--launch", action="store_true", help="Automatically launch PhotoCraft if not already running")
     parser.add_argument("--provider", type=str, choices=["ollama", "openai", "gemini", "google"], default=None, help="AI provider (default: auto/ollama)")
-    parser.add_argument("--model", type=str, default=None, help="Model name tag (e.g. ornith-1.5:35b, gemini-4-argon, gemini-3.8-flash, gpt-4o-mini)")
+    parser.add_argument("--model", type=str, default=None, help="Model name tag (e.g. ornith-1.5:35b, helium, gemini-helium, gemini-4-neon, gemini-4-argon, gemini-3.8-flash, gpt-4o-mini)")
     parser.add_argument("--ollama-host", type=str, default="http://127.0.0.1:11434", help="Ollama host URL (default: http://127.0.0.1:11434)")
     parser.add_argument("--api-key", type=str, help="OpenAI API key (if using --provider openai)")
     parser.add_argument("--base-url", type=str, help="OpenAI base URL (if using --provider openai)")
-    parser.add_argument("--openai-model", type=str, default="gpt-4o-mini", help="OpenAI model name")
+    parser.add_argument("--openai-model", type=str, default=None, help="OpenAI model name (default: gpt-4o-mini)")
     parser.add_argument("--gemini-api-key", type=str, help="Google/Gemini API key (if using --provider gemini)")
     parser.add_argument("--gemini-base-url", type=str, help="Gemini base URL (default: https://generativelanguage.googleapis.com/v1beta/openai/)")
-    parser.add_argument("--gemini-model", type=str, default="gemini-3.8-flash", help="Gemini model name (default: gemini-3.8-flash)")
+    parser.add_argument("--gemini-model", type=str, default=None, help="Gemini model name (default: gemini-3.8-flash)")
 
     args = parser.parse_args()
     try:

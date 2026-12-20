@@ -2045,6 +2045,39 @@ def test_3d_refinement_phase_guidance():
         assert "clay" in guidance.lower()
 
 
+def test_gemini_helium_model_normalization_and_routing(monkeypatch):
+    """Verify 'helium' normalizes to 'gemini-helium' when calling the Gemini API."""
+    from unittest.mock import MagicMock
+    import openai
+    import photocraft_painter.composer as composer
+
+    assert composer._normalize_gemini_model_name("helium") == "gemini-helium"
+    assert composer._normalize_gemini_model_name("HELIUM") == "gemini-helium"
+    assert composer._normalize_gemini_model_name("gemini helium") == "gemini-helium"
+    assert composer._normalize_gemini_model_name("gemini-helium") == "gemini-helium"
+
+    fake_response = MagicMock()
+    fake_response.choices = [
+        MagicMock(
+            message=MagicMock(
+                content='{"title": "Helium Art", "background": "#ffffff", "steps": [{"cmd": "paint.stroke", "params": {"name": "Arc", "points": [[100, 100], [200, 200]], "size": 5.0, "color": "#333333"}}]}'
+            )
+        )
+    ]
+    fake_client = MagicMock()
+    fake_client.chat.completions.create.return_value = fake_response
+    monkeypatch.setattr(openai, "OpenAI", MagicMock(return_value=fake_client))
+
+    cfg = PainterConfig(provider="gemini", gemini_api_key="fake-key", gemini_model="helium", detail_level=1)
+    plan = composer.compose_with_gemini("a floating balloon", cfg)
+
+    call_kwargs = fake_client.chat.completions.create.call_args.kwargs
+    assert call_kwargs["model"] == "gemini-helium"
+    assert plan["model"] == "gemini-helium"
+    assert "[gemini-helium]" in plan["title"]
+
+
+
 
 
 
