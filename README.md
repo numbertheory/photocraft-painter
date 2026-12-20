@@ -170,7 +170,7 @@ uv run photocraft-painter --provider openai --model "gpt-4o-mini" "a neon city"
 | Flag | Description | Default |
 |---|---|---|
 | `prompt` | Direct prompt to draw immediately (supports `file:<path>`) | *(Opens interactive REPL)* |
-| `--style`, `-s` | Overarching artistic style (`realistic`, `dreamlike`, `abstract`, `sketchy`, `cartoon`, `painterly`, `cubism`, `pencil`, `3d`) | `realistic` |
+| `--style`, `-s` | Overarching artistic style (`realistic`, `photorealistic`, `dreamlike`, `abstract`, `sketchy`, `cartoon`, `painterly`, `cubism`, `pencil`, `3d`) | `realistic` |
 | `--improve`, `-i` | Improve or add details to the currently open drawing/skeleton in PhotoCraft | *(Disabled)* |
 | `--detail`, `-d` | Drawing detail level from `1` (minimal) to `25` (~10 to ~250 brushstrokes) | `5` |
 | `--model` | Model name | `ornith-1.5:35b` |
@@ -183,6 +183,7 @@ uv run photocraft-painter --provider openai --model "gpt-4o-mini" "a neon city"
 ### Overarching Artistic Styles (`/style`)
 The artistic style sits above all other controls, governing AI aesthetic guidance, color palette selection, and stroke rendering dynamics:
 * **`realistic` (Default):** Natural lighting, volumetric chiaroscuro shading, smooth feathered transitions, true-to-life values.
+* **`photorealistic`:** Camera-faithful optical realism with warm/cool color temperature shifts, depth-of-field edge hierarchy, subsurface scattering, microtexture glazes, atmospheric perspective, and crisp specular highlights (no 2D ink outlines or cross-hatching).
 * **`dreamlike`:** Ethereal surrealism, glowing translucent washes, pastel & celestial tones, soft luminous aura halos.
 * **`abstract`:** Bold geometric & organic deconstructed planes, dynamic expressive angles, vibrant color pops and clashes.
 * **`sketchy`:** Loose gestural graphite & charcoal pencil lines, visible construction guides, directional cross-hatching, monochrome / sepia tones.

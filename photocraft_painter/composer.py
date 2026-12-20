@@ -193,6 +193,7 @@ The user prompt requests geometric shapes (e.g. triangle, square, polygon, hexag
    - In "cartoon" style: use bold, crisp, solid black ink outlines (size 5-6, hardness 1.0) and clean cel shading.
    - In "cubism" style: deconstruct into multi-perspective planar facets, intersecting diagonal ridge lines, and high-contrast volumetric facet lighting leaping off the canvas.
    - In "3d" style: sculpt the geometric shape as a solid 3D matte clay form (e.g., clay pyramid, cube, or beveled prism) resting on a neutral studio surface with soft three-point lighting, smooth volumetric plane gradients, ambient occlusion, and a soft cast shadow underneath (no 2D black ink outlines).
+   - In "photorealistic" style: render as a physically lit real-world solid captured through a camera lens with warm/cool value separation, microtexture surface glaze, subtle ambient occlusion contact shadow, depth-of-field edge falloff, and tight specular edge glints (no 2D black ink outlines).
 """
 
 ANIMATION_KEYFRAME_INSTRUCTION = """
@@ -795,7 +796,7 @@ def densify_artwork_plan(
 
     If an AI model (Ollama / OpenAI) generates a foundation of ~30-50 master strokes,
     this engine generates rich multi-pass washes, form cross-hatching, calligraphy accents,
-    and specular highlights shaped by the selected style preset (realistic, dreamlike, abstract,
+    and specular highlights shaped by the selected style preset (realistic, photorealistic, dreamlike, abstract,
     sketchy, cartoon, painterly, cubism, pencil, 3d).
     """
     style_preset = get_style(style)
@@ -857,6 +858,10 @@ def densify_artwork_plan(
     elif style_preset.id == "3d":
         q_wash = int(round(needed * 0.42))
         q_shade = int(round(needed * 0.38))
+        q_contour = int(round(needed * 0.08))
+    elif style_preset.id == "photorealistic":
+        q_wash = int(round(needed * 0.38))
+        q_shade = int(round(needed * 0.40))
         q_contour = int(round(needed * 0.08))
     else:
         q_wash = int(round(needed * 0.40))
@@ -940,6 +945,11 @@ def densify_artwork_plan(
                 wash_size = max(10.0, round(size * (0.92 + 0.12 * (w_count % 2)), 1))
                 wash_hard = 0.32
                 wash_opac = 0.52
+            elif style_preset.id == "photorealistic":
+                wash_name = f"{name} (Optical Glaze {w_count})"
+                wash_size = max(8.0, round(size * (0.86 + 0.14 * (w_count % 2)), 1))
+                wash_hard = 0.28
+                wash_opac = 0.38
             elif style_preset.id == "cartoon":
                 wash_name = f"{name} ({style_preset.name} Wash {w_count})"
                 wash_size = max(10.0, round(size * 0.88, 1))
@@ -1049,6 +1059,16 @@ def densify_artwork_plan(
                 shift_x = round(pass_i * 2.2, 1)
                 shift_y = round(pass_i * 2.2, 1)
                 hatch_pts = [[round(pt[0] + shift_x, 1), round(pt[1] + shift_y, 1)] for pt in pts]
+            elif style_preset.id == "photorealistic":
+                # Optical photorealism: smooth cool-shifted shadow glazes & subtle SSS terminator—never cross-hatching
+                hatch_color = style_preset.adjust_color(col, 0.74) or "#3c434d"
+                hatch_size = max(9.0, round(size * 0.85, 1))
+                hatch_hardness = 0.24
+                hatch_opacity = 0.32
+                hatch_label = f"{name} (Optical Shadow Glaze {sh_count})"
+                shift_x = round(pass_i * 1.8, 1)
+                shift_y = round(pass_i * 2.0, 1)
+                hatch_pts = [[round(pt[0] + shift_x, 1), round(pt[1] + shift_y, 1)] for pt in pts]
             else:
                 hatch_color = style_preset.adjust_color(col, 0.88)
                 hatch_size = max(2.0, min(5.0, round(size * 0.22, 1)))
@@ -1140,6 +1160,12 @@ def densify_artwork_plan(
                 outline_hardness = 0.40
                 outline_opacity = 0.45
                 label = f"{name} (Clay AO Crease {c_count})"
+            elif style_preset.id == "photorealistic":
+                outline_color = style_preset.adjust_color(col, 0.62) or "#2c3138"
+                outline_size = max(1.6, round(size * 0.65 * style_preset.outline_size_scale, 1))
+                outline_hardness = 0.58
+                outline_opacity = 0.32
+                label = f"{name} (Optical Value Edge {c_count})"
             else:
                 outline_color = col
                 outline_size = max(1.8, round(size * 0.75 * style_preset.outline_size_scale, 1))
@@ -1234,6 +1260,12 @@ def densify_artwork_plan(
                 hi_hardness = 0.30
                 hi_opacity = 0.50
                 label = f"{name} (Clay Studio Light {h_count})"
+            elif style_preset.id == "photorealistic":
+                hi_color = "#fffdf8" if h_count % 2 == 0 else "#f2f6fa"
+                hi_size = max(2.0, round(size * 0.55, 1))
+                hi_hardness = 0.88
+                hi_opacity = 0.72
+                label = f"{name} (Photoreal Specular {h_count})"
             else:
                 hi_color = "#ffffff"
                 hi_size = max(2.5, round(size * 0.65, 1))
@@ -1285,8 +1317,8 @@ def densify_artwork_plan(
                         "points": off_pts,
                         "size": max(4.0, round(size * 0.7, 1)),
                         "color": style_preset.adjust_color(col, 0.96),
-                        "hardness": 0.35 if style_preset.id == "3d" else 0.75,
-                        "opacity": 0.50 if style_preset.id == "3d" else 0.8,
+                        "hardness": 0.35 if style_preset.id == "3d" else (0.28 if style_preset.id == "photorealistic" else 0.75),
+                        "opacity": 0.50 if style_preset.id == "3d" else (0.28 if style_preset.id == "photorealistic" else 0.8),
                     },
                 },
             )
@@ -1438,6 +1470,7 @@ def compose_with_ollama(
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
         "#dcd8d2" if style_preset.id == "3d" else
+        "#23262b" if style_preset.id == "photorealistic" else
         "#f8f9fa"
     )
 
@@ -1563,6 +1596,7 @@ def compose_with_openai(
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
         "#dcd8d2" if style_preset.id == "3d" else
+        "#23262b" if style_preset.id == "photorealistic" else
         "#f8f9fa"
     )
 
@@ -1705,6 +1739,7 @@ def compose_with_gemini(
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
         "#dcd8d2" if style_preset.id == "3d" else
+        "#23262b" if style_preset.id == "photorealistic" else
         "#f8f9fa"
     )
 
@@ -1967,6 +2002,38 @@ def get_refinement_phase_guidance(loop_iteration: int, total_iterations: int = 1
     is_cartoon = style.lower() in ("cartoon", "cel")
     is_pencil = style.lower() == "pencil"
     is_3d = style.lower() == "3d"
+    is_photoreal = style.lower() == "photorealistic"
+
+    if is_photoreal:
+        photo_phases = {
+            1: (
+                f"=== REFINEMENT PASS 1 OF {total_iterations}: LIGHT/SHADOW VALUE FAMILIES & EDGE HIERARCHY (PHOTOREALISTIC STYLE) ===\n"
+                "MISSION: ESTABLISH AUTHENTIC PHOTOGRAPHIC VALUE FAMILIES AND ELIMINATE 2D OUTLINES.\n"
+                "- VALUE SEPARATION: Clearly separate the light family (key-lit planes) from the shadow family (core shadow + occluded areas). Keep bounce fill dimmer than lit midtones.\n"
+                "- REMOVE 2D BLACK OUTLINES: Soften or paint over any artificial black contour lines so forms separate purely through optical value and temperature contrast.\n"
+                "- COLOR TEMPERATURE: Warm key-lit planes subtly while letting shadow planes shift cool."
+            ),
+            2: (
+                f"=== REFINEMENT PASS 2 OF {total_iterations}: COOL CORE SHADOWS, AMBIENT OCCLUSION & SUBSURFACE SCATTERING (PHOTOREALISTIC STYLE) ===\n"
+                "MISSION: DEEPEN OPTICAL VOLUME WITH PHYSICALLY PLAUSIBLE SHADOWS AND SUBSURFACE GLOW.\n"
+                "- COOL CORE SHADOWS & AO: Layer smooth, feathered shadow glazes (hardness 0.18-0.35, opacity 0.22-0.42) along form terminators and tuck deep tight ambient occlusion into contact creases, seams, nostrils, and folds.\n"
+                "- SUBSURFACE SCATTERING (SSS): Add subtle translucent warm red-orange glazes along thin organic shadow transitions (ears, nose tip, lips, petals, backlit edges) so the subject feels alive.\n"
+                "- STRICT BAN: NEVER use scratchy cross-hatching or speckled dots!"
+            ),
+            3: (
+                f"=== REFINEMENT PASS 3 OF {total_iterations}: MICROTEXTURE, ATMOSPHERIC PERSPECTIVE & DEPTH OF FIELD (PHOTOREALISTIC STYLE) ===\n"
+                "MISSION: ADD REAL-WORLD SURFACE IMPERFECTIONS AND CAMERA-LENS SPATIAL DEPTH.\n"
+                "- MICROTEXTURE GLAZES: Layer delicate low-opacity surface variation (pores, grain, weave, roughness breaks) so surfaces never read as flat plastic.\n"
+                "- ATMOSPHERIC & DoF FALLOFF: Gently soften, cool, and lower contrast on distant background elements to mimic camera depth of field and aerial perspective."
+            ),
+            4: (
+                f"=== REFINEMENT PASS 4 OF {total_iterations}: OPTICAL EDGE POLISH & PHYSICALLY BASED SPECULAR HIGHLIGHTS (PHOTOREALISTIC STYLE) ===\n"
+                "MISSION: SHARPEN THE FOCAL PLANE AND ADD REALISTIC MATERIAL SPECULAR GLINTS.\n"
+                "- FOCAL SHARPNESS: Tighten firm/sharp edges strictly at the focal center (eyes, key metallic/glass rims, hero subject details) while keeping peripheral edges soft.\n"
+                "- SPECULAR HIGHLIGHTS: Place tight, crisp highlights (hardness 0.85-1.0) on wet/glossy surfaces (corneas, lips, polished metal) and softer broad sheen on matte surfaces."
+            ),
+        }
+        return photo_phases.get(phase, photo_phases[1])
 
     if is_3d:
         clay_phases = {

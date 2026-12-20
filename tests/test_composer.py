@@ -266,7 +266,7 @@ def test_densify_artwork_plan_scales_ai_models():
 
 
 def test_style_presets_and_lookup():
-    expected_styles = ["realistic", "dreamlike", "abstract", "sketchy", "cartoon", "painterly", "cubism", "pencil", "3d"]
+    expected_styles = ["realistic", "photorealistic", "dreamlike", "abstract", "sketchy", "cartoon", "painterly", "cubism", "pencil", "3d"]
     for s_name in expected_styles:
         assert s_name in STYLE_PRESETS
         preset = get_style(s_name)
@@ -286,6 +286,8 @@ def test_style_presets_and_lookup():
     assert get_style("3D").id == "3d"
     assert get_style("  3d  ").id == "3d"
     assert get_style("3D").name == "3D"
+    assert get_style("PHOTOREALISTIC").id == "photorealistic"
+    assert get_style("  Photorealistic  ").id == "photorealistic"
 
     # Default fallback to realistic for missing/invalid
     assert get_style(None).id == "realistic"
@@ -302,6 +304,7 @@ def test_style_color_adjustment():
     cubism = get_style("cubism")
     pencil = get_style("pencil")
     style_3d = get_style("3d")
+    photoreal = get_style("photorealistic")
 
     orig_color = "#3498db"
     # Sketchy should desaturate towards graphite
@@ -335,6 +338,13 @@ def test_style_color_adjustment():
     adj_3d = style_3d.adjust_color(orig_color)
     assert adj_3d.startswith("#")
     assert adj_3d != orig_color
+
+    # Photorealistic shifts warm in key light (factor > 1) and cool in shadow (factor < 1)
+    warm_hi = photoreal.adjust_color("#808080", factor=1.15)
+    cool_sh = photoreal.adjust_color("#808080", factor=0.75)
+    assert warm_hi.startswith("#") and cool_sh.startswith("#")
+    assert int(warm_hi[1:3], 16) > int(warm_hi[5:7], 16)
+    assert int(cool_sh[5:7], 16) > int(cool_sh[1:3], 16)
 
     # None or non-hex returns as-is safely
     assert realistic.adjust_color(None) is None
@@ -1364,7 +1374,7 @@ def test_config_loop_setting_and_clamping():
 
 
 def test_plan_refinement_fallback_all_styles():
-    for style in ["realistic", "cubism", "cartoon", "sketchy", "dreamlike", "abstract", "painterly", "pencil", "3d"]:
+    for style in ["realistic", "photorealistic", "cubism", "cartoon", "sketchy", "dreamlike", "abstract", "painterly", "pencil", "3d"]:
         refine = plan_refinement_fallback("a majestic portrait", width=800, height=800, detail_level=5, style=style, loop_iteration=1)
         assert refine["is_refinement"] is True
         assert refine["style"] == style
@@ -2075,6 +2085,40 @@ def test_gemini_helium_model_normalization_and_routing(monkeypatch):
     assert call_kwargs["model"] == "gemini-helium"
     assert plan["model"] == "gemini-helium"
     assert "[gemini-helium]" in plan["title"]
+
+
+def test_photorealistic_densification_and_refinement_guidance():
+    """Verify photorealistic style uses optical glazes, soft shadows (no hatching), and 4 optical refinement passes."""
+    from photocraft_painter.composer import get_refinement_phase_guidance
+
+    raw_plan = {
+        "title": "Portrait Study",
+        "steps": [
+            {"cmd": "layer.new.layer", "params": {"name": "1. Base"}},
+            {"cmd": "paint.stroke", "params": {"name": "Face Wash", "points": [[200, 200], [400, 200]], "size": 30.0, "color": "#d8b094"}},
+            {"cmd": "paint.stroke", "params": {"name": "Jaw Shade", "points": [[220, 350], [380, 350]], "size": 18.0, "color": "#966d56"}},
+            {"cmd": "paint.stroke", "params": {"name": "Contour Line", "points": [[200, 220], [200, 360]], "size": 4.0, "color": "#403028"}},
+            {"cmd": "paint.stroke", "params": {"name": "Cornea Highlight", "points": [[280, 260], [285, 260]], "size": 4.0, "color": "#ffffff"}},
+        ],
+    }
+    plan = densify_artwork_plan(raw_plan, detail_level=10, style="photorealistic")
+    assert plan["style"] == "photorealistic"
+
+    glazes = [s for s in plan["steps"] if "Optical Glaze" in s.get("params", {}).get("name", "")]
+    shadows = [s for s in plan["steps"] if "Optical Shadow Glaze" in s.get("params", {}).get("name", "")]
+    specs = [s for s in plan["steps"] if "Photoreal Specular" in s.get("params", {}).get("name", "")]
+    assert len(glazes) > 0
+    assert len(shadows) > 0
+    assert len(specs) > 0
+    assert all(s["params"]["hardness"] <= 0.30 for s in glazes)
+    assert all(s["params"]["hardness"] <= 0.25 for s in shadows)
+    assert all(s["params"]["hardness"] >= 0.85 for s in specs)
+    assert not any("Hatch" in s.get("params", {}).get("name", "") for s in plan["steps"])
+
+    for phase in range(1, 5):
+        guidance = get_refinement_phase_guidance(phase, total_iterations=4, style="photorealistic")
+        assert "PHOTOREALISTIC STYLE" in guidance
+
 
 
 

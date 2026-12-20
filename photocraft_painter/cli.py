@@ -803,7 +803,7 @@ async def run_repl(client: PhotocraftMcpClient, config: PainterConfig) -> None:
                 "  /improve [goal]   Add details, shading, or flesh out the currently open drawing/skeleton (alias: /refine)\n"
                 "  file:<path> <msg> Use reference image(s) to inspire composition (e.g. file:/path/to/apple.png make a green apple)\n"
                 "  /style            List all available artistic styles and show active style\n"
-                "  /style <name>     Switch artistic style (realistic, dreamlike, abstract, sketchy, cartoon, painterly, cubism, pencil, 3d)\n"
+                "  /style <name>     Switch artistic style (realistic, photorealistic, dreamlike, abstract, sketchy, cartoon, painterly, cubism, pencil, 3d)\n"
                 "  /model            List local & recommended models (https://ollama.com/search) with interactive selection\n"
                 "  /model <name|#>   Switch active AI model on the fly by name or list number\n"
                 "  /detail <1-25>    Adjust drawing detail level 1 to 25 (~10 to ~250 brushstrokes)\n"

@@ -895,6 +895,8 @@ def plan_painterly_rubber_duck(
         bg = "#1c1917"
     elif style_preset.id == "3d":
         bg = "#dcd8d2"
+    elif style_preset.id == "photorealistic":
+        bg = "#23262b"
 
     return {
         "title": format_document_title("Painterly Rubber Duck", style=style, detail_level=detail, model=model),
@@ -1192,6 +1194,8 @@ def plan_painterly_sunset(
         bg = "#1c1917"
     elif style_preset.id == "3d":
         bg = "#dcd8d2"
+    elif style_preset.id == "photorealistic":
+        bg = "#1b2029"
 
     return {
         "title": format_document_title("Mountain Sunset at Dusk", style=style, detail_level=detail, model=model),
@@ -1805,6 +1809,8 @@ def plan_painterly_racecar(
         bg = "#1c1917"
     elif style_preset.id == "3d":
         bg = "#dcd8d2"
+    elif style_preset.id == "photorealistic":
+        bg = "#1d2026"
 
     return {
         "title": format_document_title("Painterly Racecar", style=style, detail_level=detail, model=model),
@@ -1854,6 +1860,7 @@ def plan_painterly_pikachu(
         "#16122c" if style_preset.id == "dreamlike" else
         "#1c1917" if style_preset.id == "cubism" else
         "#dcd8d2" if style_preset.id == "3d" else
+        "#23262b" if style_preset.id == "photorealistic" else
         "#f9fafb"
     )
 
@@ -4517,6 +4524,14 @@ def plan_painterly_portrait(
         hair_specular = "#f5efe8"
         eye_iris = "#7a7066"
         eyebrow_col = "#6e645b"
+    elif style_preset.id == "photorealistic":
+        bg_color = "#23262b"
+        sky_wash = "#3a4554"
+        sky_breeze = "#637287"
+        skin_contour = "#a67b60"
+        skin_shadow = "#7d5b50"
+        cheek_blush = "#de8a73"
+        hair_specular = "#fffdf8"
     else:
         bg_color = "#96b5c6"
 
@@ -5506,6 +5521,13 @@ def plan_painterly_geometric_shape(
         shade_color = style_preset.adjust_color(fill_color, 0.68) or "#7a7066"
         guide_color = "#a9a198"
         highlight_color = "#f5efe8"
+    elif style_preset.id == "photorealistic":
+        bg_color = "#1f2329"
+        fill_color = target_color or "#9e3e36"
+        ink_color = style_preset.adjust_color(fill_color, 0.60) or "#262b33"
+        shade_color = style_preset.adjust_color(fill_color, 0.68) or "#2c3442"
+        guide_color = "#505966"
+        highlight_color = "#fffdf8"
     else:
         # Realistic / Painterly
         bg_color = "#161a22"
@@ -7106,6 +7128,11 @@ def plan_refinement_fallback(
         shadow_color = "#7a7066"
         base_color = "#cfc6bc"
         highlight_color = "#f5efe8"
+    elif style_preset.id == "photorealistic":
+        ink_color = "#23262b"
+        shadow_color = "#2f3745"
+        base_color = "#c8bfb3" if not is_duck else "#e8b339"
+        highlight_color = "#fffdf8"
     else:  # realistic & painterly
         ink_color = "#17120e"
         shadow_color = "#935116" if is_duck else "#2a1e17"

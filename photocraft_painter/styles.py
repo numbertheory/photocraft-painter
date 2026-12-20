@@ -1,6 +1,6 @@
 """Artistic style definitions and aesthetic presets for PhotoCraft Painter.
 
-Provides overarching art styles (realistic, dreamlike, abstract, sketchy, cartoon, painterly, cubism, pencil, 3d)
+Provides overarching art styles (realistic, photorealistic, dreamlike, abstract, sketchy, cartoon, painterly, cubism, pencil, 3d)
 that govern prompt engineering, color palettes, brushstroke dynamics, and detail generation.
 """
 
@@ -84,6 +84,18 @@ class StylePreset:
                 r = int(min(255, (clay_r * 0.72 + r * 0.28)) * factor)
                 g = int(min(255, (clay_g * 0.72 + g * 0.28)) * factor)
                 b = int(min(255, (clay_b * 0.72 + b * 0.28)) * factor)
+            elif self.id == "photorealistic":
+                # Optical color-temperature shifting: warm key-lit highlights, cool blue-slate shadows
+                if factor >= 1.0:
+                    warmth = min(1.0, (factor - 1.0) * 5.0)
+                    r = int(r * factor + 12 * warmth)
+                    g = int(g * factor + 5 * warmth)
+                    b = int(b * factor - 6 * warmth)
+                else:
+                    coolness = min(1.0, (1.0 - factor) * 3.0)
+                    r = int(r * factor * (1.0 - 0.10 * coolness))
+                    g = int(g * factor * (1.0 - 0.03 * coolness))
+                    b = int(b * factor * (1.0 + 0.08 * coolness) + 6 * coolness)
             else:
                 # Realistic & Painterly: standard luminance scaling
                 r = int(r * factor)
@@ -270,6 +282,29 @@ STYLE_PRESETS: dict[str, StylePreset] = {
         wash_hardness=0.35,
         wash_opacity=0.78,
         color_mood="Matte sculptor's clay (#f2ebe3, #d8cfc5, #bdb2a6, #8c8176, #4f4740) or optional muted polymer clay tints, soft studio lighting, ambient occlusion",
+    ),
+    "photorealistic": StylePreset(
+        id="photorealistic",
+        name="Photorealistic",
+        description="Camera-faithful optical realism: warm/cool color temperature shifts, depth-of-field edge hierarchy, subsurface scattering, microtexture glazes, and crisp specular highlights",
+        ai_guidance=(
+            "ARTISTIC STYLE: PHOTOREALISTIC (OPTICAL & PHOTOGRAPHIC REALISM)\n"
+            "- Recreate a high-resolution photograph captured on a full-frame camera lens, governed by optical physics rather than stylized drawing conventions.\n"
+            "- STRICTLY NO 2D BLACK INK OUTLINES OR CROSS-HATCHING: Never draw comic outlines or diagonal hatching lines. Separate forms purely through optical value, color temperature, and edge-sharpness contrast.\n"
+            "- WARM / COOL COLOR TEMPERATURE DYNAMICS: Never shade by simply adding black or white. Pair warm key-lit highlights (golden/amber shift) with cool shadows (subtle blue/violet/slate shift), or invert when the scene uses a cool overcast/night key light.\n"
+            "- EDGE HIERARCHY & DEPTH OF FIELD (DoF): Control focus like a physical lens. Keep the primary focal point razor-sharp (firm/hard edges, hardness 0.75-0.95), soften rounded turning forms across the terminator (hardness 0.18-0.38), and let background/foreground out-of-focus planes dissolve into soft lost edges with subtle atmospheric haze/bokeh.\n"
+            "- LIGHT FAMILY, INVERSE-SQUARE FALLOFF & AMBIENT OCCLUSION: Strictly separate lit planes from shadow planes. Keep reflected bounce light dimmer than lit midtones. Tuck deep, tight ambient occlusion shadows into contact points, nostrils, seams, and deep folds.\n"
+            "- SUBSURFACE SCATTERING (SSS): For organic or translucent materials (skin, ears, nose tip, lips, petals, fruit, wax), glaze a delicate warm red-orange translucent glow along backlit edges and shadow terminators so subjects look alive rather than plastic.\n"
+            "- MICROTEXTURE & OPTICAL GLAZES: Layer translucent low-opacity glaze sweeps (opacity 0.18-0.48, hardness 0.20-0.40) and subtle micro-surface variation (skin pores, fabric weave, weathered grain, roughness variation) so no surface looks flat or airbrushed.\n"
+            "- PHYSICALLY BASED SPECULAR HIGHLIGHTS: Match highlight tightness to material roughness — tight crisp white glints (hardness 0.85-1.0) on wet/glossy areas (corneas, lips, glass, polished metal) and broad soft sheen on matte surfaces.\n"
+            "- ATMOSPHERIC PERSPECTIVE: Desaturate, lighten, and cool distant background elements to create authentic camera-lens spatial depth."
+        ),
+        wobble=0.08,
+        outline_hardness=0.58,
+        outline_size_scale=0.65,
+        wash_hardness=0.30,
+        wash_opacity=0.62,
+        color_mood="True-to-life dynamic range, warm key light / cool ambient shadow shifts, subtle SSS glow, atmospheric perspective",
     ),
 }
 
